@@ -1,13 +1,14 @@
-#include "parser.tab.hh"
+#include <cstring>
+#include <fstream>
+#include <iostream>
+
 #include "global.hh"
 #include "modules/obj.hh"
-#include <iostream>
-#include <fstream>
-#include <cstring>
+#include "parser.tab.hh"
 
 twlm::ccpl::modules::ASTBuilder ast_builder;
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
     if (argc < 2)
     {
@@ -18,14 +19,14 @@ int main(int argc, char *argv[])
 
     bool enable_optimization = false;
     int arg_index = 1;
-    
+
     // Check for -o flag
     if (argc > 1 && strcmp(argv[1], "-o") == 0)
     {
         enable_optimization = true;
         arg_index = 2;
     }
-    
+
     if (arg_index >= argc)
     {
         std::cerr << "Error: No input file specified" << std::endl;
@@ -33,14 +34,14 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    FILE *input_file = fopen(argv[arg_index], "r");
+    FILE* input_file = fopen(argv[arg_index], "r");
     if (!input_file)
     {
         std::cerr << "Error: Cannot open file " << argv[arg_index] << std::endl;
         return 1;
     }
 
-    extern FILE *yyin;
+    extern FILE* yyin;
     yyin = input_file;
 
     ast_builder.init();
@@ -50,21 +51,22 @@ int main(int argc, char *argv[])
         yy::parser parser;
         int result = parser.parse();
         fclose(input_file);
-        
-        if (result != 0) {
+
+        if (result != 0)
+        {
             std::cerr << "Parsing failed" << std::endl;
             return result;
         }
 
         auto program = ast_builder.get_program();
-        
+
         std::clog << "=== AST ===" << std::endl;
         std::clog << program->to_string() << std::endl;
         std::clog << std::endl;
 
         twlm::ccpl::modules::ASTToTACGenerator tac_generator;
         tac_generator.generate(program);
-        
+
         auto& tac_gen = tac_generator.get_tac_generator();
         tac_gen.print_symbol_table();
 
@@ -83,10 +85,10 @@ int main(int argc, char *argv[])
 
         // Generate assembly code
         std::clog << "=== Assembly Code Generation ===" << std::endl;
-        
+
         std::ostream* asm_output;
         std::ofstream asm_file;
-        
+
         // Check if output file is specified (last argument)
         if (arg_index + 1 < argc)
         {
@@ -104,22 +106,22 @@ int main(int argc, char *argv[])
             // Output to stdout
             asm_output = &std::cout;
         }
-        
+
         twlm::ccpl::modules::ObjGenerator obj_gen(*asm_output, tac_gen);
         obj_gen.generate();
-        
+
         if (asm_file.is_open())
         {
             asm_file.close();
             std::clog << "Assembly code written to " << argv[arg_index + 1] << std::endl;
         }
-        std::clog<<"ccpl tasks completed successfully."<<std::endl;
+        std::clog << "ccpl tasks completed successfully." << std::endl;
         return 0;
     }
-    catch (const std::exception &e)
+    catch (const std::exception& e)
     {
         std::cerr << "Error: " << e.what() << std::endl;
-        if(input_file)
+        if (input_file)
             fclose(input_file);
         return 1;
     }
