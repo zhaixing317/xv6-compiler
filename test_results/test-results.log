@@ -1,0 +1,3345 @@
+
+========================================
+Testing: a
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct BB {
+  char[2] q;
+};
+
+struct A {
+  int id;
+  char[4][5] a;
+  struct BB[2] b;
+};
+
+int main() {
+  struct A[2] a1;
+  int index;
+  (index = 0);
+  (a1[index].id = 1);
+  output a1[index].id;
+  return 0;
+}
+
+
+
+Cached array metadata: a1 dimensions of [2] (stride[0]=1, base_type=3, unit size=100, struct_type=A)
+
+=== Global Symbol Table ===
+   100 : CONST_INT = 100
+     1 : CONST_INT = 1
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a1 : array of struct A
+var index : int
+index = 0
+var @t0 : int
+@t0 = &a1
+var @t1 : int
+@t1 = index * 100
+var @t2 : int
+@t2 = @t0 + @t1
+*@t2 = 1
+var @t3 : int
+@t3 = &a1
+var @t4 : int
+@t4 = index * 100
+var @t5 : int
+@t5 = @t3 + @t4
+var @t6 : int
+@t6 = *@t5
+output @t6
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/a/a.s
+ccpl tasks completed successfully.
+✓ a passed
+
+========================================
+Testing: aaa
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct BB {
+  char[2] q;
+};
+
+struct A {
+  int id;
+  char[4][5] a;
+  struct BB[2] b;
+};
+
+int main() {
+  struct A[2] a1;
+  int i = 0;
+  int j = 2;
+  int k = 3;
+  (a1[0].a[2][3] = 'z');
+  output a1[0].a[2][3];
+  char* p = &a1[i].a[j][k];
+  (*p = 'q');
+  output a1[i].a[2][3];
+  output *p;
+  output a1[i].a[j][k];
+  return 0;
+}
+
+
+
+Cached array metadata: a1 dimensions of [2] (stride[0]=1, base_type=3, unit size=100, struct_type=A)
+Cached array metadata: a1[0].a dimensions of [4][5] (stride[0]=5, base_type=2, unit size=4)
+Compile-time constant array access: a1 element_offset=0 offset=0 (element_size=100)
+Compile-time constant array access: a1[0].a element_offset=13 offset=52 (element_size=4)
+Compile-time constant array access: a1 element_offset=0 offset=0 (element_size=100)
+Compile-time constant array access: a1[0].a element_offset=13 offset=52 (element_size=4)
+Cached array metadata: a1[i].a dimensions of [4][5] (stride[0]=5, base_type=2, unit size=4)
+Compile-time constant array access: a1[i].a element_offset=13 offset=52 (element_size=4)
+
+=== Global Symbol Table ===
+   'q' : CONST_CHAR = 'q'
+   100 : CONST_INT = 100
+    52 : CONST_INT = 52
+     4 : CONST_INT = 4
+   'z' : CONST_CHAR = 'z'
+     5 : CONST_INT = 5
+     3 : CONST_INT = 3
+     2 : CONST_INT = 2
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a1 : array of struct A
+var i : int
+i = 0
+var j : int
+j = 2
+var k : int
+k = 3
+var @t0 : int
+@t0 = &a1
+var @t1 : int
+@t1 = @t0 + 4
+var @t2 : int
+@t2 = @t1 + 52
+*@t2 = 'z'
+var @t3 : int
+@t3 = &a1
+var @t4 : int
+@t4 = @t3 + 4
+var @t5 : int
+@t5 = @t4 + 52
+var @t6 : char
+@t6 = *@t5
+output @t6
+var p : int
+var @t7 : int
+@t7 = &a1
+var @t8 : int
+@t8 = i * 100
+var @t9 : int
+@t9 = @t7 + @t8
+var @t10 : int
+@t10 = @t9 + 4
+var @t11 : int
+@t11 = j * 5
+var @t12 : int
+@t12 = @t11 + k
+var @t13 : int
+@t13 = @t12 * 4
+var @t14 : int
+@t14 = @t10 + @t13
+p = @t14
+*p = 'q'
+var @t15 : int
+@t15 = &a1
+var @t16 : int
+@t16 = i * 100
+var @t17 : int
+@t17 = @t15 + @t16
+var @t18 : int
+@t18 = @t17 + 4
+var @t19 : int
+@t19 = @t18 + 52
+var @t20 : char
+@t20 = *@t19
+output @t20
+var @t21 : char
+@t21 = *p
+output @t21
+var @t22 : int
+@t22 = &a1
+var @t23 : int
+@t23 = i * 100
+var @t24 : int
+@t24 = @t22 + @t23
+var @t25 : int
+@t25 = @t24 + 4
+var @t26 : int
+@t26 = j * 5
+var @t27 : int
+@t27 = @t26 + k
+var @t28 : int
+@t28 = @t27 * 4
+var @t29 : int
+@t29 = @t25 + @t28
+var @t30 : char
+@t30 = *@t29
+output @t30
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/aaa/aaa.s
+ccpl tasks completed successfully.
+✓ aaa passed
+
+========================================
+Testing: aaa_simple
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct BB {
+  char[2] q;
+};
+
+struct A {
+  int id;
+  char[4][5] a;
+  struct BB[2] b;
+};
+
+int main() {
+  struct A[2] a1;
+  int i;
+  int j;
+  int k;
+  (i = 0);
+  (j = 2);
+  (k = 3);
+  char* p;
+  (p = &a1[i].a[j][k]);
+  (*p = 'q');
+  output a1[i].a[2][3];
+  output a1[0].a[j][k];
+  output *p;
+  return 0;
+}
+
+
+
+Cached array metadata: a1 dimensions of [2] (stride[0]=1, base_type=3, unit size=100, struct_type=A)
+Cached array metadata: a1[i].a dimensions of [4][5] (stride[0]=5, base_type=2, unit size=4)
+Compile-time constant array access: a1[i].a element_offset=13 offset=52 (element_size=4)
+Cached array metadata: a1[0].a dimensions of [4][5] (stride[0]=5, base_type=2, unit size=4)
+Compile-time constant array access: a1 element_offset=0 offset=0 (element_size=100)
+
+=== Global Symbol Table ===
+    52 : CONST_INT = 52
+   'q' : CONST_CHAR = 'q'
+     4 : CONST_INT = 4
+   100 : CONST_INT = 100
+     5 : CONST_INT = 5
+     3 : CONST_INT = 3
+     2 : CONST_INT = 2
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a1 : array of struct A
+var i : int
+var j : int
+var k : int
+i = 0
+j = 2
+k = 3
+var p : int
+var @t0 : int
+@t0 = &a1
+var @t1 : int
+@t1 = i * 100
+var @t2 : int
+@t2 = @t0 + @t1
+var @t3 : int
+@t3 = @t2 + 4
+var @t4 : int
+@t4 = j * 5
+var @t5 : int
+@t5 = @t4 + k
+var @t6 : int
+@t6 = @t5 * 4
+var @t7 : int
+@t7 = @t3 + @t6
+p = @t7
+*p = 'q'
+var @t8 : int
+@t8 = &a1
+var @t9 : int
+@t9 = i * 100
+var @t10 : int
+@t10 = @t8 + @t9
+var @t11 : int
+@t11 = @t10 + 4
+var @t12 : int
+@t12 = @t11 + 52
+var @t13 : char
+@t13 = *@t12
+output @t13
+var @t14 : int
+@t14 = &a1
+var @t15 : int
+@t15 = @t14 + 4
+var @t16 : int
+@t16 = j * 5
+var @t17 : int
+@t17 = @t16 + k
+var @t18 : int
+@t18 = @t17 * 4
+var @t19 : int
+@t19 = @t15 + @t18
+var @t20 : char
+@t20 = *@t19
+output @t20
+var @t21 : char
+@t21 = *p
+output @t21
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/aaa_simple/aaa_simple.s
+ccpl tasks completed successfully.
+✓ aaa_simple passed
+
+========================================
+Testing: arr-struct
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct student {
+  int num;
+  char[5] name;
+  int[5] score;
+};
+
+struct group {
+  int num;
+  char[5] name;
+  struct student[5] stu;
+};
+
+struct class {
+  int num;
+  char[5] name;
+  struct group[5] grp;
+};
+
+int main() {
+  int i;
+  int j;
+  char a;
+  char b;
+  struct class[10] cls;
+  (cls[5].num = 1);
+  (cls[5].grp[2].num = 2);
+  (cls[5].grp[2].stu[3].name[1] = 'b');
+  (cls[5].grp[2].stu[3].name[0] = 'a');
+  if (0) {
+  output "\n";
+}
+  (i = cls[5].num);
+  (j = cls[5].grp[2].num);
+  (a = cls[5].grp[2].stu[3].name[0]);
+  (b = cls[5].grp[2].stu[3].name[1]);
+  if (0) {
+  output "\n";
+}
+  output i;
+  output j;
+  output a;
+  output b;
+  output "\n";
+}
+
+
+
+Cached array metadata: cls dimensions of [10] (stride[0]=1, base_type=3, unit size=1244, struct_type=class)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Cached array metadata: cls[5].grp dimensions of [5] (stride[0]=1, base_type=3, unit size=244, struct_type=group)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Cached array metadata: cls[5].grp[2].stu[3].name dimensions of [5] (stride[0]=1, base_type=2, unit size=4)
+Cached array metadata: cls[5].grp[2].stu dimensions of [5] (stride[0]=1, base_type=3, unit size=44, struct_type=student)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Compile-time constant array access: cls[5].grp[2].stu element_offset=3 offset=132 (element_size=44)
+Compile-time constant array access: cls[5].grp[2].stu[3].name element_offset=1 offset=4 (element_size=4)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Compile-time constant array access: cls[5].grp[2].stu element_offset=3 offset=132 (element_size=44)
+Compile-time constant array access: cls[5].grp[2].stu[3].name element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Compile-time constant array access: cls[5].grp[2].stu element_offset=3 offset=132 (element_size=44)
+Compile-time constant array access: cls[5].grp[2].stu[3].name element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: cls element_offset=5 offset=6220 (element_size=1244)
+Compile-time constant array access: cls[5].grp element_offset=2 offset=488 (element_size=244)
+Compile-time constant array access: cls[5].grp[2].stu element_offset=3 offset=132 (element_size=44)
+Compile-time constant array access: cls[5].grp[2].stu[3].name element_offset=1 offset=4 (element_size=4)
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+   'a' : CONST_CHAR = 'a'
+     4 : CONST_INT = 4
+     0 : CONST_INT = 0
+   132 : CONST_INT = 132
+   'b' : CONST_CHAR = 'b'
+   488 : CONST_INT = 488
+    24 : CONST_INT = 24
+     2 : CONST_INT = 2
+  6220 : CONST_INT = 6220
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var a : char
+var b : char
+var cls : array of struct class
+var @t0 : int
+@t0 = &cls
+var @t1 : int
+@t1 = @t0 + 6220
+*@t1 = 1
+var @t2 : int
+@t2 = &cls
+var @t3 : int
+@t3 = @t2 + 6220
+var @t4 : int
+@t4 = @t3 + 24
+var @t5 : int
+@t5 = @t4 + 488
+*@t5 = 2
+var @t6 : int
+@t6 = &cls
+var @t7 : int
+@t7 = @t6 + 6220
+var @t8 : int
+@t8 = @t7 + 24
+var @t9 : int
+@t9 = @t8 + 488
+var @t10 : int
+@t10 = @t9 + 24
+var @t11 : int
+@t11 = @t10 + 132
+var @t12 : int
+@t12 = @t11 + 4
+var @t13 : int
+@t13 = @t12 + 4
+*@t13 = 'b'
+var @t14 : int
+@t14 = &cls
+var @t15 : int
+@t15 = @t14 + 6220
+var @t16 : int
+@t16 = @t15 + 24
+var @t17 : int
+@t17 = @t16 + 488
+var @t18 : int
+@t18 = @t17 + 24
+var @t19 : int
+@t19 = @t18 + 132
+var @t20 : int
+@t20 = @t19 + 4
+*@t20 = 'a'
+ifz 0 goto L2
+output L1
+label L2
+var @t21 : int
+@t21 = &cls
+var @t22 : int
+@t22 = @t21 + 6220
+var @t23 : int
+@t23 = *@t22
+i = @t23
+var @t24 : int
+@t24 = &cls
+var @t25 : int
+@t25 = @t24 + 6220
+var @t26 : int
+@t26 = @t25 + 24
+var @t27 : int
+@t27 = @t26 + 488
+var @t28 : int
+@t28 = *@t27
+j = @t28
+var @t29 : int
+@t29 = &cls
+var @t30 : int
+@t30 = @t29 + 6220
+var @t31 : int
+@t31 = @t30 + 24
+var @t32 : int
+@t32 = @t31 + 488
+var @t33 : int
+@t33 = @t32 + 24
+var @t34 : int
+@t34 = @t33 + 132
+var @t35 : int
+@t35 = @t34 + 4
+var @t36 : char
+@t36 = *@t35
+a = @t36
+var @t37 : int
+@t37 = &cls
+var @t38 : int
+@t38 = @t37 + 6220
+var @t39 : int
+@t39 = @t38 + 24
+var @t40 : int
+@t40 = @t39 + 488
+var @t41 : int
+@t41 = @t40 + 24
+var @t42 : int
+@t42 = @t41 + 132
+var @t43 : int
+@t43 = @t42 + 4
+var @t44 : int
+@t44 = @t43 + 4
+var @t45 : char
+@t45 = *@t44
+b = @t45
+ifz 0 goto L3
+output L1
+label L3
+output i
+output j
+output a
+output b
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/arr-struct/arr-struct.s
+ccpl tasks completed successfully.
+✓ arr-struct passed
+
+========================================
+Testing: arr-while
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  int[10] arr1;
+  input i;
+  (j = 0);
+  while ((j < 10)) {
+  (arr1[j] = i);
+  (i = (i + 1));
+  (j = (j + 1));
+}
+  if (0) {
+  output "\n";
+}
+  while ((j > 0)) {
+  (j = (j - 1));
+  (i = arr1[j]);
+  output i;
+}
+  output "\n";
+}
+
+
+
+Cached array metadata: arr1 dimensions of [10] (stride[0]=1, base_type=1, unit size=4)
+
+=== Global Symbol Table ===
+    \n : TEXT @L3
+     1 : CONST_INT = 1
+     4 : CONST_INT = 4
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var arr1 : array of int
+input i
+j = 0
+label L1
+var @t0 : int
+@t0 = (j < 10)
+ifz @t0 goto L2
+var @t1 : int
+@t1 = &arr1
+var @t2 : int
+@t2 = j * 4
+var @t3 : int
+@t3 = @t1 + @t2
+*@t3 = i
+var @t4 : int
+@t4 = i + 1
+i = @t4
+var @t5 : int
+@t5 = j + 1
+j = @t5
+goto L1
+label L2
+ifz 0 goto L4
+output L3
+label L4
+label L5
+var @t6 : int
+@t6 = (j > 0)
+ifz @t6 goto L6
+var @t7 : int
+@t7 = j - 1
+j = @t7
+var @t8 : int
+@t8 = &arr1
+var @t9 : int
+@t9 = j * 4
+var @t10 : int
+@t10 = @t8 + @t9
+var @t11 : int
+@t11 = *@t10
+i = @t11
+output i
+goto L5
+label L6
+output L3
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/arr-while/arr-while.s
+ccpl tasks completed successfully.
+✓ arr-while passed
+
+========================================
+Testing: arr
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  int[10] arr1;
+  int[10][20] arr2;
+  int[10][20][30] arr3;
+  input i;
+  (arr1[6] = i);
+  (arr2[6][6] = (arr1[6] + 6));
+  (arr3[6][6][6] = (arr2[6][6] + 6));
+  if (0) {
+  output "\n";
+}
+  (j = arr3[6][6][6]);
+  output j;
+  output "\n";
+}
+
+
+
+Cached array metadata: arr1 dimensions of [10] (stride[0]=1, base_type=1, unit size=4)
+Cached array metadata: arr2 dimensions of [10][20] (stride[0]=20, base_type=1, unit size=4)
+Cached array metadata: arr3 dimensions of [10][20][30] (stride[0]=600, base_type=1, unit size=4)
+Compile-time constant array access: arr1 element_offset=6 offset=24 (element_size=4)
+Compile-time constant array access: arr1 element_offset=6 offset=24 (element_size=4)
+Compile-time constant array access: arr2 element_offset=126 offset=504 (element_size=4)
+Compile-time constant array access: arr2 element_offset=126 offset=504 (element_size=4)
+Compile-time constant array access: arr3 element_offset=3786 offset=15144 (element_size=4)
+Compile-time constant array access: arr3 element_offset=3786 offset=15144 (element_size=4)
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+     0 : CONST_INT = 0
+ 15144 : CONST_INT = 15144
+   504 : CONST_INT = 504
+    24 : CONST_INT = 24
+     6 : CONST_INT = 6
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var arr1 : array of int
+var arr2 : array of int
+var arr3 : array of int
+input i
+var @t0 : int
+@t0 = &arr1
+var @t1 : int
+@t1 = @t0 + 24
+*@t1 = i
+var @t6 : int
+@t6 = &arr2
+var @t7 : int
+@t7 = @t6 + 504
+var @t2 : int
+@t2 = &arr1
+var @t3 : int
+@t3 = @t2 + 24
+var @t4 : int
+@t4 = *@t3
+var @t5 : int
+@t5 = @t4 + 6
+*@t7 = @t5
+var @t12 : int
+@t12 = &arr3
+var @t13 : int
+@t13 = @t12 + 15144
+var @t8 : int
+@t8 = &arr2
+var @t9 : int
+@t9 = @t8 + 504
+var @t10 : int
+@t10 = *@t9
+var @t11 : int
+@t11 = @t10 + 6
+*@t13 = @t11
+ifz 0 goto L2
+output L1
+label L2
+var @t14 : int
+@t14 = &arr3
+var @t15 : int
+@t15 = @t14 + 15144
+var @t16 : int
+@t16 = *@t15
+j = @t16
+output j
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/arr/arr.s
+ccpl tasks completed successfully.
+✓ arr passed
+
+========================================
+Testing: arr_init
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int[5] arr = { 1, 2, (3 + 9) };
+  output arr[2];
+  return 0;
+}
+
+
+
+Cached array metadata: arr dimensions of [5] (stride[0]=1, base_type=1, unit size=4)
+Compile-time constant array access: arr element_offset=2 offset=8 (element_size=4)
+
+=== Global Symbol Table ===
+     8 : CONST_INT = 8
+     9 : CONST_INT = 9
+     4 : CONST_INT = 4
+     2 : CONST_INT = 2
+     0 : CONST_INT = 0
+     3 : CONST_INT = 3
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var arr : array of int
+var @t0 : int
+@t0 = &arr
+var @t1 : int
+@t1 = @t0 + 0
+*@t1 = 1
+var @t2 : int
+@t2 = @t0 + 4
+*@t2 = 2
+var @t3 : int
+@t3 = 3 + 9
+var @t4 : int
+@t4 = @t0 + 8
+*@t4 = @t3
+var @t5 : int
+@t5 = &arr
+var @t6 : int
+@t6 = @t5 + 8
+var @t7 : int
+@t7 = *@t6
+output @t7
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/arr_init/arr_init.s
+ccpl tasks completed successfully.
+✓ arr_init passed
+
+========================================
+Testing: array
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct A {
+  int id;
+  char[5][10] a;
+};
+
+int main() {
+  struct A a1;
+  int i;
+  int j;
+  (i = 2);
+  (j = 3);
+  char c;
+  (c = (a1.a[i][j] = 'x'));
+  output a1.a[i][j];
+  output a1.a[2][3];
+  output c;
+  return 0;
+}
+
+
+
+Cached array metadata: a1.a dimensions of [5][10] (stride[0]=10, base_type=2, unit size=4)
+Compile-time constant array access: a1.a element_offset=23 offset=92 (element_size=4)
+
+=== Global Symbol Table ===
+    92 : CONST_INT = 92
+     0 : CONST_INT = 0
+    10 : CONST_INT = 10
+     4 : CONST_INT = 4
+   'x' : CONST_CHAR = 'x'
+     3 : CONST_INT = 3
+     2 : CONST_INT = 2
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a1 : struct A
+var i : int
+var j : int
+i = 2
+j = 3
+var c : char
+var @t0 : int
+@t0 = &a1
+var @t1 : int
+@t1 = @t0 + 4
+var @t2 : int
+@t2 = i * 10
+var @t3 : int
+@t3 = @t2 + j
+var @t4 : int
+@t4 = @t3 * 4
+var @t5 : int
+@t5 = @t1 + @t4
+*@t5 = 'x'
+c = 'x'
+var @t6 : int
+@t6 = &a1
+var @t7 : int
+@t7 = @t6 + 4
+var @t8 : int
+@t8 = i * 10
+var @t9 : int
+@t9 = @t8 + j
+var @t10 : int
+@t10 = @t9 * 4
+var @t11 : int
+@t11 = @t7 + @t10
+var @t12 : char
+@t12 = *@t11
+output @t12
+var @t13 : int
+@t13 = &a1
+var @t14 : int
+@t14 = @t13 + 4
+var @t15 : int
+@t15 = @t14 + 92
+var @t16 : char
+@t16 = *@t15
+output @t16
+output c
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/array/array.s
+ccpl tasks completed successfully.
+✓ array passed
+
+========================================
+Testing: array_dynamic
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int[5][5] arr;
+  int i;
+  int j;
+  for ((i = 0);; (i < 5); (i = (i + 1))) {
+  for ((j = 0);; (j < 5); (j = (j + 1))) {
+  (arr[i][j] = ((i * 10) + j));
+}
+}
+  int sum;
+  (sum = 0);
+  for ((i = 0);; (i < 5); (i = (i + 1))) {
+  for ((j = 0);; (j < 5); (j = (j + 1))) {
+  (sum = (sum + arr[i][j]));
+}
+}
+  output sum;
+  return 0;
+}
+
+
+
+Cached array metadata: arr dimensions of [5][5] (stride[0]=5, base_type=1, unit size=4)
+
+=== Global Symbol Table ===
+     4 : CONST_INT = 4
+     1 : CONST_INT = 1
+     5 : CONST_INT = 5
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var arr : array of int
+var i : int
+var j : int
+i = 0
+label L1
+var @t0 : int
+@t0 = (i < 5)
+ifz @t0 goto L3
+j = 0
+label L4
+var @t2 : int
+@t2 = (j < 5)
+ifz @t2 goto L6
+var @t6 : int
+@t6 = &arr
+var @t7 : int
+@t7 = i * 5
+var @t8 : int
+@t8 = @t7 + j
+var @t9 : int
+@t9 = @t8 * 4
+var @t10 : int
+@t10 = @t6 + @t9
+var @t4 : int
+@t4 = i * 10
+var @t5 : int
+@t5 = @t4 + j
+*@t10 = @t5
+label L5
+var @t3 : int
+@t3 = j + 1
+j = @t3
+goto L4
+label L6
+label L2
+var @t1 : int
+@t1 = i + 1
+i = @t1
+goto L1
+label L3
+var sum : int
+sum = 0
+i = 0
+label L7
+var @t11 : int
+@t11 = (i < 5)
+ifz @t11 goto L9
+j = 0
+label L10
+var @t13 : int
+@t13 = (j < 5)
+ifz @t13 goto L12
+var @t15 : int
+@t15 = &arr
+var @t16 : int
+@t16 = i * 5
+var @t17 : int
+@t17 = @t16 + j
+var @t18 : int
+@t18 = @t17 * 4
+var @t19 : int
+@t19 = @t15 + @t18
+var @t20 : int
+@t20 = *@t19
+var @t21 : int
+@t21 = sum + @t20
+sum = @t21
+label L11
+var @t14 : int
+@t14 = j + 1
+j = @t14
+goto L10
+label L12
+label L8
+var @t12 : int
+@t12 = i + 1
+i = @t12
+goto L7
+label L9
+output sum
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/array_dynamic/array_dynamic.s
+ccpl tasks completed successfully.
+✓ array_dynamic passed
+
+========================================
+Testing: arrayq
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int[5] a;
+  int i;
+  (i = 1);
+  (a[i] = 10);
+  output a[1];
+  return 0;
+}
+
+
+
+Cached array metadata: a dimensions of [5] (stride[0]=1, base_type=1, unit size=4)
+Compile-time constant array access: a element_offset=1 offset=4 (element_size=4)
+
+=== Global Symbol Table ===
+     4 : CONST_INT = 4
+     0 : CONST_INT = 0
+    10 : CONST_INT = 10
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : array of int
+var i : int
+i = 1
+var @t0 : int
+@t0 = &a
+var @t1 : int
+@t1 = i * 4
+var @t2 : int
+@t2 = @t0 + @t1
+*@t2 = 10
+var @t3 : int
+@t3 = &a
+var @t4 : int
+@t4 = @t3 + 4
+var @t5 : int
+@t5 = *@t4
+output @t5
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/arrayq/arrayq.s
+ccpl tasks completed successfully.
+✓ arrayq passed
+
+========================================
+Testing: bbb
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int a;
+  int b;
+  (a = 1);
+  (a = 2);
+  (a = 10);
+  (a = (b = (3 + (4 * 5))));
+  if (((a + b) == 46)) {
+  output "yes";
+} else {
+  output "no";
+}
+  return 0;
+}
+
+
+
+
+=== Global Symbol Table ===
+    46 : CONST_INT = 46
+     4 : CONST_INT = 4
+     0 : CONST_INT = 0
+    10 : CONST_INT = 10
+    no : TEXT @L2
+     2 : CONST_INT = 2
+   yes : TEXT @L1
+     5 : CONST_INT = 5
+     3 : CONST_INT = 3
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : int
+var b : int
+a = 1
+a = 2
+a = 10
+var @t0 : int
+@t0 = 4 * 5
+var @t1 : int
+@t1 = 3 + @t0
+b = @t1
+a = b
+var @t2 : int
+@t2 = a + b
+var @t3 : int
+@t3 = (@t2 == 46)
+ifz @t3 goto L3
+output L1
+goto L4
+label L3
+output L2
+label L4
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/bbb/bbb.s
+ccpl tasks completed successfully.
+✓ bbb passed
+
+========================================
+Testing: ccc
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct Q {
+  char c;
+  char d;
+};
+
+struct A {
+  int id;
+  int q;
+  struct Q r;
+};
+
+struct A a1;
+
+int main() {
+  int* p = &a1;
+  (p[3] = 'c');
+  output a1.r.d;
+  return 0;
+}
+
+
+
+
+=== Global Symbol Table ===
+     0 : CONST_INT = 0
+     4 : CONST_INT = 4
+     3 : CONST_INT = 3
+   'c' : CONST_CHAR = 'c'
+  main : FUNC[int]()
+     8 : CONST_INT = 8
+    a1 : VAR[struct]
+
+=== Original TAC ===
+var a1 : struct A
+label main
+begin
+var p : int
+var @t0 : int
+@t0 = &a1
+p = @t0
+var @t1 : int
+@t1 = 3 * 4
+var @t2 : int
+@t2 = p + @t1
+*@t2 = 'c'
+var @t3 : int
+@t3 = &a1
+var @t4 : int
+@t4 = @t3 + 8
+var @t5 : int
+@t5 = @t4 + 4
+var @t6 : char
+@t6 = *@t5
+output @t6
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/ccc/ccc.s
+ccpl tasks completed successfully.
+✓ ccc passed
+
+========================================
+Testing: char-int
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  int k;
+  int l;
+  char a;
+  char b;
+  char c;
+  char d;
+  input d;
+  (c = 'c');
+  (b = 'b');
+  input a;
+  if (0) {
+  output "\n";
+}
+  output a;
+  output b;
+  output c;
+  output d;
+  output "\n";
+  (i = a);
+  (j = b);
+  (k = c);
+  (l = d);
+  if (0) {
+  output "\n";
+}
+  output i;
+  output j;
+  output k;
+  output l;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+     0 : CONST_INT = 0
+   'b' : CONST_CHAR = 'b'
+    \n : TEXT @L1
+   'c' : CONST_CHAR = 'c'
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var k : int
+var l : int
+var a : char
+var b : char
+var c : char
+var d : char
+input d
+c = 'c'
+b = 'b'
+input a
+ifz 0 goto L2
+output L1
+label L2
+output a
+output b
+output c
+output d
+output L1
+i = a
+j = b
+k = c
+l = d
+ifz 0 goto L3
+output L1
+label L3
+output i
+output j
+output k
+output l
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/char-int/char-int.s
+ccpl tasks completed successfully.
+✓ char-int passed
+
+========================================
+Testing: char
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  char a;
+  char b;
+  char c;
+  char d;
+  input d;
+  (c = 'c');
+  (b = 'b');
+  input a;
+  if (0) {
+  output "\n";
+}
+  output a;
+  output b;
+  output c;
+  output d;
+  output "\n";
+  (a = (a + 1));
+  output a;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+     1 : CONST_INT = 1
+     0 : CONST_INT = 0
+   'b' : CONST_CHAR = 'b'
+    \n : TEXT @L1
+   'c' : CONST_CHAR = 'c'
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : char
+var b : char
+var c : char
+var d : char
+input d
+c = 'c'
+b = 'b'
+input a
+ifz 0 goto L2
+output L1
+label L2
+output a
+output b
+output c
+output d
+output L1
+var @t0 : int
+@t0 = a + 1
+a = @t0
+output a
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/char/char.s
+ccpl tasks completed successfully.
+✓ char passed
+
+========================================
+Testing: class
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  char a;
+  input a;
+  char* p;
+  (p = &a);
+  output p;
+  output "\n";
+  output *p;
+  int force;
+  (force = *p);
+  output "\n";
+  output force;
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : char
+input a
+var p : int
+var @t0 : int
+@t0 = &a
+p = @t0
+output p
+output L1
+var @t1 : char
+@t1 = *p
+output @t1
+var force : int
+var @t2 : char
+@t2 = *p
+force = @t2
+output L1
+output force
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/class/class.s
+ccpl tasks completed successfully.
+✓ class passed
+
+========================================
+Testing: ddd
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct Row {
+  char[10] cols;
+};
+
+int main() {
+  struct Row[5] a;
+  char* p = &a[2].cols[3];
+  (p[0] = 'n');
+  (*(p + 1) = 'h');
+  output a[2].cols[3];
+  output a[2].cols[4];
+  char** pp = &p;
+  (**pp = 'q');
+  output a[2].cols[3];
+  int[5] arr;
+  (*arr = 10);
+  output arr[0];
+  (*(arr + 1) = 20);
+  output arr[1];
+}
+
+
+
+Cached array metadata: a dimensions of [5] (stride[0]=1, base_type=3, unit size=40, struct_type=Row)
+Cached array metadata: a[2].cols dimensions of [10] (stride[0]=1, base_type=2, unit size=4)
+Compile-time constant array access: a element_offset=2 offset=80 (element_size=40)
+Compile-time constant array access: a[2].cols element_offset=3 offset=12 (element_size=4)
+Compile-time constant array access: a element_offset=2 offset=80 (element_size=40)
+Compile-time constant array access: a[2].cols element_offset=3 offset=12 (element_size=4)
+Compile-time constant array access: a element_offset=2 offset=80 (element_size=40)
+Compile-time constant array access: a[2].cols element_offset=4 offset=16 (element_size=4)
+Compile-time constant array access: a element_offset=2 offset=80 (element_size=40)
+Compile-time constant array access: a[2].cols element_offset=3 offset=12 (element_size=4)
+Cached array metadata: arr dimensions of [5] (stride[0]=1, base_type=1, unit size=4)
+Compile-time constant array access: arr element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: arr element_offset=1 offset=4 (element_size=4)
+
+=== Global Symbol Table ===
+    20 : CONST_INT = 20
+    16 : CONST_INT = 16
+     1 : CONST_INT = 1
+   'q' : CONST_CHAR = 'q'
+   'h' : CONST_CHAR = 'h'
+     4 : CONST_INT = 4
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+   'n' : CONST_CHAR = 'n'
+    12 : CONST_INT = 12
+    80 : CONST_INT = 80
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : array of struct Row
+var p : int
+var @t0 : int
+@t0 = &a
+var @t1 : int
+@t1 = @t0 + 80
+var @t2 : int
+@t2 = @t1 + 12
+p = @t2
+var @t3 : int
+@t3 = 0 * 4
+var @t4 : int
+@t4 = p + @t3
+*@t4 = 'n'
+var @t5 : int
+@t5 = 1 * 4
+var @t6 : int
+@t6 = p + @t5
+*@t6 = 'h'
+var @t7 : int
+@t7 = &a
+var @t8 : int
+@t8 = @t7 + 80
+var @t9 : int
+@t9 = @t8 + 12
+var @t10 : char
+@t10 = *@t9
+output @t10
+var @t11 : int
+@t11 = &a
+var @t12 : int
+@t12 = @t11 + 80
+var @t13 : int
+@t13 = @t12 + 16
+var @t14 : char
+@t14 = *@t13
+output @t14
+var pp : int
+var @t15 : int
+@t15 = &p
+pp = @t15
+var @t16 : int
+@t16 = *pp
+*@t16 = 'q'
+var @t17 : int
+@t17 = &a
+var @t18 : int
+@t18 = @t17 + 80
+var @t19 : int
+@t19 = @t18 + 12
+var @t20 : char
+@t20 = *@t19
+output @t20
+var arr : array of int
+var @t21 : int
+@t21 = &arr
+*@t21 = 10
+var @t22 : int
+@t22 = &arr
+var @t23 : int
+@t23 = *@t22
+output @t23
+var @t24 : int
+@t24 = &arr
+var @t25 : int
+@t25 = 1 * 4
+var @t26 : int
+@t26 = @t24 + @t25
+*@t26 = 20
+var @t27 : int
+@t27 = &arr
+var @t28 : int
+@t28 = @t27 + 4
+var @t29 : int
+@t29 = *@t28
+output @t29
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/ddd/ddd.s
+ccpl tasks completed successfully.
+✓ ddd passed
+
+========================================
+Testing: for-bc
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  input j;
+  for ((i = 0);; (i < j); (i = (i + 1))) {
+  if ((i > 10)) {
+  output "break";
+  break
+}
+  output i;
+}
+  output "\n";
+  for ((i = 0);; (i < j); (i = (i + 1))) {
+  if ((i == 10)) {
+  output "continue";
+  continue
+}
+  output i;
+}
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+continue : TEXT @L10
+    \n : TEXT @L6
+ break : TEXT @L4
+     1 : CONST_INT = 1
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+input j
+i = 0
+label L1
+var @t0 : int
+@t0 = (i < j)
+ifz @t0 goto L3
+var @t2 : int
+@t2 = (i > 10)
+ifz @t2 goto L5
+output L4
+goto L3
+label L5
+output i
+label L2
+var @t1 : int
+@t1 = i + 1
+i = @t1
+goto L1
+label L3
+output L6
+i = 0
+label L7
+var @t3 : int
+@t3 = (i < j)
+ifz @t3 goto L9
+var @t5 : int
+@t5 = (i == 10)
+ifz @t5 goto L11
+output L10
+goto L8
+label L11
+output i
+label L8
+var @t4 : int
+@t4 = i + 1
+i = @t4
+goto L7
+label L9
+output L6
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/for-bc/for-bc.s
+ccpl tasks completed successfully.
+✓ for-bc passed
+
+========================================
+Testing: for
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  input j;
+  for ((i = 0);; (i < j); (i = (i + 1))) {
+  output i;
+}
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L4
+     1 : CONST_INT = 1
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+input j
+i = 0
+label L1
+var @t0 : int
+@t0 = (i < j)
+ifz @t0 goto L3
+output i
+label L2
+var @t1 : int
+@t1 = i + 1
+i = @t1
+goto L1
+label L3
+output L4
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/for/for.s
+ccpl tasks completed successfully.
+✓ for passed
+
+========================================
+Testing: func-char
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+char i;
+
+int main() {
+  char a;
+  char b;
+  char c;
+  input a;
+  input b;
+  (c = max(a, b));
+  output c;
+  output " ";
+  (i = (i + 1));
+  output i;
+  output "\n";
+}
+
+char max(char x, char y) {
+  if ((x > y)) {
+  (i = x);
+} else {
+  (i = y);
+}
+  return i;
+}
+
+
+
+TAC Warning: Function not declared: max
+
+=== Global Symbol Table ===
+   max : FUNC[char](char, char)
+    \n : TEXT @L2
+     1 : CONST_INT = 1
+       : TEXT @L1
+  main : FUNC[int]()
+     i : VAR[char]
+
+=== Original TAC ===
+var i : char
+label main
+begin
+var a : char
+var b : char
+var c : char
+input a
+input b
+var @t0 : int
+actual a
+actual b
+@t0 = call max
+c = @t0
+output c
+output L1
+var @t1 : int
+@t1 = i + 1
+i = @t1
+output i
+output L2
+end
+label max
+begin
+formal x
+formal y
+var @t2 : char
+@t2 = (x > y)
+ifz @t2 goto L3
+i = x
+goto L4
+label L3
+i = y
+label L4
+return i
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/func-char/func-char.s
+ccpl tasks completed successfully.
+✓ func-char passed
+
+========================================
+Testing: func-int
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int i;
+
+int main() {
+  int a;
+  int b;
+  int c;
+  input a;
+  input b;
+  (c = max(a, b));
+  output c;
+  output " ";
+  (i = (i + 1));
+  output i;
+  output "\n";
+}
+
+int max(int x, int y) {
+  if ((x > y)) {
+  (i = x);
+} else {
+  (i = y);
+}
+  return i;
+}
+
+
+
+TAC Warning: Function not declared: max
+
+=== Global Symbol Table ===
+   max : FUNC[int](int, int)
+    \n : TEXT @L2
+     1 : CONST_INT = 1
+       : TEXT @L1
+  main : FUNC[int]()
+     i : VAR[int]
+
+=== Original TAC ===
+var i : int
+label main
+begin
+var a : int
+var b : int
+var c : int
+input a
+input b
+var @t0 : int
+actual a
+actual b
+@t0 = call max
+c = @t0
+output c
+output L1
+var @t1 : int
+@t1 = i + 1
+i = @t1
+output i
+output L2
+end
+label max
+begin
+formal x
+formal y
+var @t2 : int
+@t2 = (x > y)
+ifz @t2 goto L3
+i = x
+goto L4
+label L3
+i = y
+label L4
+return i
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/func-int/func-int.s
+ccpl tasks completed successfully.
+✓ func-int passed
+
+========================================
+Testing: func_arr
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+void func(int[5] a) {
+  (a[0] = 3);
+}
+
+int main() {
+  int[5] a;
+  (a[0] = 1);
+  output a[0];
+  func(a);
+  output a[0];
+  return 0;
+}
+
+
+
+Cached array metadata: a dimensions of [5] (stride[0]=1, base_type=1, unit size=4)
+Compile-time constant array access: a element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: a element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: a element_offset=0 offset=0 (element_size=4)
+
+=== Global Symbol Table ===
+  main : FUNC[int]()
+     4 : CONST_INT = 4
+     0 : CONST_INT = 0
+     1 : CONST_INT = 1
+     3 : CONST_INT = 3
+  func : FUNC[void](int)
+
+=== Original TAC ===
+label func
+begin
+formal a
+var @t0 : int
+@t0 = 0 * 4
+var @t1 : int
+@t1 = a + @t0
+*@t1 = 3
+end
+label main
+begin
+var a : array of int
+var @t2 : int
+@t2 = &a
+*@t2 = 1
+var @t3 : int
+@t3 = &a
+var @t4 : int
+@t4 = *@t3
+output @t4
+var @t6 : void
+var @t5 : int
+@t5 = &a
+actual @t5
+@t6 = call func
+var @t7 : int
+@t7 = &a
+var @t8 : int
+@t8 = *@t7
+output @t8
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/func_arr/func_arr.s
+ccpl tasks completed successfully.
+✓ func_arr passed
+
+========================================
+Testing: func_ptr
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+void func(int* a) {
+  (*a = 3);
+}
+
+int main() {
+  int a;
+  (a = 1);
+  output a;
+  func(&a);
+  output a;
+  return 0;
+}
+
+
+
+
+=== Global Symbol Table ===
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+     1 : CONST_INT = 1
+     3 : CONST_INT = 3
+  func : FUNC[void](int)
+
+=== Original TAC ===
+label func
+begin
+formal a
+*a = 3
+end
+label main
+begin
+var a : int
+a = 1
+output a
+var @t1 : void
+var @t0 : int
+@t0 = &a
+actual @t0
+@t1 = call func
+output a
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/func_ptr/func_ptr.s
+ccpl tasks completed successfully.
+✓ func_ptr passed
+
+========================================
+Testing: if
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  int k;
+  input i;
+  input j;
+  if ((i == j)) {
+  output "equal\n";
+} else {
+  output "not equal\n";
+}
+  (k = (i + j));
+  output k;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L5
+not equal\n : TEXT @L2
+equal\n : TEXT @L1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var k : int
+input i
+input j
+var @t0 : int
+@t0 = (i == j)
+ifz @t0 goto L3
+output L1
+goto L4
+label L3
+output L2
+label L4
+var @t1 : int
+@t1 = i + j
+k = @t1
+output k
+output L5
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/if/if.s
+ccpl tasks completed successfully.
+✓ if passed
+
+========================================
+Testing: int
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int a;
+  int b;
+  int c;
+  int d;
+  input a;
+  (b = (a + 10));
+  (c = (b - 20));
+  (d = (c * 30));
+  output a;
+  output b;
+  output c;
+  output d;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+    30 : CONST_INT = 30
+    20 : CONST_INT = 20
+    10 : CONST_INT = 10
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : int
+var b : int
+var c : int
+var d : int
+input a
+var @t0 : int
+@t0 = a + 10
+b = @t0
+var @t1 : int
+@t1 = b - 20
+c = @t1
+var @t2 : int
+@t2 = c * 30
+d = @t2
+output a
+output b
+output c
+output d
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/int/int.s
+ccpl tasks completed successfully.
+✓ int passed
+
+========================================
+Testing: loop
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int a;
+  int b;
+  int c;
+  int d;
+  int e;
+  int i;
+  int j;
+  int k;
+  input a;
+  input b;
+  input c;
+  (j = 5);
+  while ((j > 0)) {
+  output j;
+  (i = 9);
+  while ((i > 0)) {
+  output i;
+  (d = (((a + (b * c)) - ((a + c) / b)) + 9));
+  (e = (((a + (b * c)) - ((c - a) / b)) + 9));
+  (i = (i - 1));
+}
+  (j = (j - 1));
+  output " ";
+}
+  output "\n";
+  output d;
+  output " ";
+  output e;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L6
+       : TEXT @L5
+     9 : CONST_INT = 9
+     0 : CONST_INT = 0
+     1 : CONST_INT = 1
+     5 : CONST_INT = 5
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : int
+var b : int
+var c : int
+var d : int
+var e : int
+var i : int
+var j : int
+var k : int
+input a
+input b
+input c
+j = 5
+label L1
+var @t0 : int
+@t0 = (j > 0)
+ifz @t0 goto L2
+output j
+i = 9
+label L3
+var @t1 : int
+@t1 = (i > 0)
+ifz @t1 goto L4
+output i
+var @t2 : int
+@t2 = b * c
+var @t3 : int
+@t3 = a + @t2
+var @t4 : int
+@t4 = a + c
+var @t5 : int
+@t5 = @t4 / b
+var @t6 : int
+@t6 = @t3 - @t5
+var @t7 : int
+@t7 = @t6 + 9
+d = @t7
+var @t8 : int
+@t8 = b * c
+var @t9 : int
+@t9 = a + @t8
+var @t10 : int
+@t10 = c - a
+var @t11 : int
+@t11 = @t10 / b
+var @t12 : int
+@t12 = @t9 - @t11
+var @t13 : int
+@t13 = @t12 + 9
+e = @t13
+var @t14 : int
+@t14 = i - 1
+i = @t14
+goto L3
+label L4
+var @t15 : int
+@t15 = j - 1
+j = @t15
+output L5
+goto L1
+label L2
+output L6
+output d
+output L5
+output e
+output L6
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/loop/loop.s
+ccpl tasks completed successfully.
+✓ loop passed
+
+========================================
+Testing: nested_loop
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  int k;
+  (k = 0);
+  while ((k < 10)) {
+  (i = 0);
+  while ((i < 10)) {
+  (j = ((2 * i) + 9));
+  output j;
+  output "\n";
+  (i = (i + 1));
+}
+  (k = (k + 1));
+}
+}
+
+
+
+
+=== Global Symbol Table ===
+     1 : CONST_INT = 1
+    \n : TEXT @L5
+     9 : CONST_INT = 9
+     2 : CONST_INT = 2
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var k : int
+k = 0
+label L1
+var @t0 : int
+@t0 = (k < 10)
+ifz @t0 goto L2
+i = 0
+label L3
+var @t1 : int
+@t1 = (i < 10)
+ifz @t1 goto L4
+var @t2 : int
+@t2 = 2 * i
+var @t3 : int
+@t3 = @t2 + 9
+j = @t3
+output j
+output L5
+var @t4 : int
+@t4 = i + 1
+i = @t4
+goto L3
+label L4
+var @t5 : int
+@t5 = k + 1
+k = @t5
+goto L1
+label L2
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/nested_loop/nested_loop.s
+ccpl tasks completed successfully.
+✓ nested_loop passed
+
+========================================
+Testing: ptr-char-int
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  char a;
+  char* pa;
+  char b;
+  int i;
+  int* pi;
+  int j;
+  input a;
+  input i;
+  if (0) {
+  output "\n";
+}
+  (pa = &a);
+  (pi = &i);
+  (b = *pa);
+  (j = *pi);
+  if (0) {
+  output "\n";
+}
+  output b;
+  output j;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : char
+var pa : int
+var b : char
+var i : int
+var pi : int
+var j : int
+input a
+input i
+ifz 0 goto L2
+output L1
+label L2
+var @t0 : int
+@t0 = &a
+pa = @t0
+var @t1 : int
+@t1 = &i
+pi = @t1
+var @t2 : char
+@t2 = *pa
+b = @t2
+var @t3 : int
+@t3 = *pi
+j = @t3
+ifz 0 goto L3
+output L1
+label L3
+output b
+output j
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/ptr-char-int/ptr-char-int.s
+ccpl tasks completed successfully.
+✓ ptr-char-int passed
+
+========================================
+Testing: ptr-char
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  char a;
+  char* pa;
+  char b;
+  char c;
+  char d;
+  char* ptr;
+  input d;
+  (c = 'c');
+  (b = 'b');
+  input a;
+  if (0) {
+  output "\n";
+}
+  output a;
+  output b;
+  output c;
+  output d;
+  output "\n";
+  (pa = &a);
+  (*pa = 'A');
+  output a;
+  (ptr = pa);
+  (*ptr = 'B');
+  output a;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+   'B' : CONST_CHAR = 'B'
+     0 : CONST_INT = 0
+   'b' : CONST_CHAR = 'b'
+   'A' : CONST_CHAR = 'A'
+    \n : TEXT @L1
+   'c' : CONST_CHAR = 'c'
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : char
+var pa : int
+var b : char
+var c : char
+var d : char
+var ptr : int
+input d
+c = 'c'
+b = 'b'
+input a
+ifz 0 goto L2
+output L1
+label L2
+output a
+output b
+output c
+output d
+output L1
+var @t0 : int
+@t0 = &a
+pa = @t0
+*pa = 'A'
+output a
+ptr = pa
+*ptr = 'B'
+output a
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/ptr-char/ptr-char.s
+ccpl tasks completed successfully.
+✓ ptr-char passed
+
+========================================
+Testing: ptr-int
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int a;
+  int* pa;
+  int b;
+  int c;
+  int d;
+  int* ptr;
+  input a;
+  (b = (a + 10));
+  (c = (b - 20));
+  (d = (c * 30));
+  output a;
+  output b;
+  output c;
+  output d;
+  output "\n";
+  (pa = &a);
+  (*pa = 111);
+  output a;
+  (ptr = pa);
+  (*ptr = 222);
+  output a;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+   222 : CONST_INT = 222
+   111 : CONST_INT = 111
+    \n : TEXT @L1
+    30 : CONST_INT = 30
+    20 : CONST_INT = 20
+    10 : CONST_INT = 10
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a : int
+var pa : int
+var b : int
+var c : int
+var d : int
+var ptr : int
+input a
+var @t0 : int
+@t0 = a + 10
+b = @t0
+var @t1 : int
+@t1 = b - 20
+c = @t1
+var @t2 : int
+@t2 = c * 30
+d = @t2
+output a
+output b
+output c
+output d
+output L1
+var @t3 : int
+@t3 = &a
+pa = @t3
+*pa = 111
+output a
+ptr = pa
+*ptr = 222
+output a
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/ptr-int/ptr-int.s
+ccpl tasks completed successfully.
+✓ ptr-int passed
+
+========================================
+Testing: struct-arr
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct student {
+  int num;
+  char[10] name;
+  int[10] score;
+};
+
+struct group {
+  int num;
+  char[10] name;
+  struct student[10] stu;
+};
+
+struct class {
+  int num;
+  char[10] name;
+  struct group[10] grp;
+};
+
+int main() {
+  int i;
+  int j;
+  char a;
+  char b;
+  struct class c1;
+  (c1.num = 1);
+  (c1.grp[2].num = 2);
+  (c1.grp[2].stu[3].name[1] = 'b');
+  (c1.grp[2].stu[3].name[0] = 'a');
+  if (0) {
+  output "\n";
+}
+  (i = c1.num);
+  (j = c1.grp[2].num);
+  (a = c1.grp[2].stu[3].name[0]);
+  (b = c1.grp[2].stu[3].name[1]);
+  if (0) {
+  output "\n";
+}
+  output i;
+  output j;
+  output a;
+  output b;
+  output "\n";
+}
+
+
+
+Cached array metadata: c1.grp dimensions of [10] (stride[0]=1, base_type=3, unit size=884, struct_type=group)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Cached array metadata: c1.grp[2].stu[3].name dimensions of [10] (stride[0]=1, base_type=2, unit size=4)
+Cached array metadata: c1.grp[2].stu dimensions of [10] (stride[0]=1, base_type=3, unit size=84, struct_type=student)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+Compile-time constant array access: c1.grp[2].stu[3].name element_offset=1 offset=4 (element_size=4)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+Compile-time constant array access: c1.grp[2].stu[3].name element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+Compile-time constant array access: c1.grp[2].stu[3].name element_offset=0 offset=0 (element_size=4)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+Compile-time constant array access: c1.grp[2].stu[3].name element_offset=1 offset=4 (element_size=4)
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+     0 : CONST_INT = 0
+     4 : CONST_INT = 4
+   'a' : CONST_CHAR = 'a'
+   252 : CONST_INT = 252
+   'b' : CONST_CHAR = 'b'
+  1768 : CONST_INT = 1768
+    44 : CONST_INT = 44
+     2 : CONST_INT = 2
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var a : char
+var b : char
+var c1 : struct class
+var @t0 : int
+@t0 = &c1
+*@t0 = 1
+var @t1 : int
+@t1 = &c1
+var @t2 : int
+@t2 = @t1 + 44
+var @t3 : int
+@t3 = @t2 + 1768
+*@t3 = 2
+var @t4 : int
+@t4 = &c1
+var @t5 : int
+@t5 = @t4 + 44
+var @t6 : int
+@t6 = @t5 + 1768
+var @t7 : int
+@t7 = @t6 + 44
+var @t8 : int
+@t8 = @t7 + 252
+var @t9 : int
+@t9 = @t8 + 4
+var @t10 : int
+@t10 = @t9 + 4
+*@t10 = 'b'
+var @t11 : int
+@t11 = &c1
+var @t12 : int
+@t12 = @t11 + 44
+var @t13 : int
+@t13 = @t12 + 1768
+var @t14 : int
+@t14 = @t13 + 44
+var @t15 : int
+@t15 = @t14 + 252
+var @t16 : int
+@t16 = @t15 + 4
+*@t16 = 'a'
+ifz 0 goto L2
+output L1
+label L2
+var @t17 : int
+@t17 = &c1
+var @t18 : int
+@t18 = *@t17
+i = @t18
+var @t19 : int
+@t19 = &c1
+var @t20 : int
+@t20 = @t19 + 44
+var @t21 : int
+@t21 = @t20 + 1768
+var @t22 : int
+@t22 = *@t21
+j = @t22
+var @t23 : int
+@t23 = &c1
+var @t24 : int
+@t24 = @t23 + 44
+var @t25 : int
+@t25 = @t24 + 1768
+var @t26 : int
+@t26 = @t25 + 44
+var @t27 : int
+@t27 = @t26 + 252
+var @t28 : int
+@t28 = @t27 + 4
+var @t29 : char
+@t29 = *@t28
+a = @t29
+var @t30 : int
+@t30 = &c1
+var @t31 : int
+@t31 = @t30 + 44
+var @t32 : int
+@t32 = @t31 + 1768
+var @t33 : int
+@t33 = @t32 + 44
+var @t34 : int
+@t34 = @t33 + 252
+var @t35 : int
+@t35 = @t34 + 4
+var @t36 : int
+@t36 = @t35 + 4
+var @t37 : char
+@t37 = *@t36
+b = @t37
+ifz 0 goto L3
+output L1
+label L3
+output i
+output j
+output a
+output b
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/struct-arr/struct-arr.s
+ccpl tasks completed successfully.
+✓ struct-arr passed
+
+========================================
+Testing: struct-ptr
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct student {
+  int* ptr;
+  char[10] name;
+  int[10] score;
+};
+
+struct group {
+  int num;
+  char[10] name;
+  struct student[10] stu;
+};
+
+struct class {
+  int num;
+  char[10] name;
+  struct group[10] grp;
+};
+
+int main() {
+  int i;
+  int j;
+  int* pi;
+  char a;
+  char b;
+  char* pc;
+  struct class c1;
+  (c1.grp[2].stu[3].ptr = &c1.num);
+  (pi = c1.grp[2].stu[3].ptr);
+  (*pi = 999);
+  (i = c1.num);
+  output i;
+  output "\n";
+}
+
+
+
+Cached array metadata: c1.grp[2].stu dimensions of [10] (stride[0]=1, base_type=3, unit size=84, struct_type=student)
+Cached array metadata: c1.grp dimensions of [10] (stride[0]=1, base_type=3, unit size=884, struct_type=group)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+Compile-time constant array access: c1.grp element_offset=2 offset=1768 (element_size=884)
+Compile-time constant array access: c1.grp[2].stu element_offset=3 offset=252 (element_size=84)
+
+=== Global Symbol Table ===
+    \n : TEXT @L1
+   999 : CONST_INT = 999
+   252 : CONST_INT = 252
+  1768 : CONST_INT = 1768
+    44 : CONST_INT = 44
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var pi : int
+var a : char
+var b : char
+var pc : int
+var c1 : struct class
+var @t1 : int
+@t1 = &c1
+var @t2 : int
+@t2 = @t1 + 44
+var @t3 : int
+@t3 = @t2 + 1768
+var @t4 : int
+@t4 = @t3 + 44
+var @t5 : int
+@t5 = @t4 + 252
+var @t0 : int
+@t0 = &c1
+*@t5 = @t0
+var @t6 : int
+@t6 = &c1
+var @t7 : int
+@t7 = @t6 + 44
+var @t8 : int
+@t8 = @t7 + 1768
+var @t9 : int
+@t9 = @t8 + 44
+var @t10 : int
+@t10 = @t9 + 252
+var @t11 : int
+@t11 = *@t10
+pi = @t11
+*pi = 999
+var @t12 : int
+@t12 = &c1
+var @t13 : int
+@t13 = *@t12
+i = @t13
+output i
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/struct-ptr/struct-ptr.s
+ccpl tasks completed successfully.
+✓ struct-ptr passed
+
+========================================
+Testing: struct
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct student {
+  int num;
+  int phone;
+  int score;
+};
+
+int main() {
+  int i;
+  int j;
+  int k;
+  struct student zs;
+  input i;
+  input j;
+  input k;
+  (zs.num = i);
+  (zs.phone = j);
+  (zs.score = k);
+  if (0) {
+  output "\n";
+}
+  (i = (zs.score + 100));
+  (j = (zs.phone + 200));
+  (k = (zs.num + 300));
+  if (0) {
+  output "\n";
+}
+  output i;
+  output j;
+  output k;
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+   300 : CONST_INT = 300
+   100 : CONST_INT = 100
+    \n : TEXT @L1
+   200 : CONST_INT = 200
+     0 : CONST_INT = 0
+     8 : CONST_INT = 8
+     4 : CONST_INT = 4
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+var k : int
+var zs : struct student
+input i
+input j
+input k
+var @t0 : int
+@t0 = &zs
+*@t0 = i
+var @t1 : int
+@t1 = &zs
+var @t2 : int
+@t2 = @t1 + 4
+*@t2 = j
+var @t3 : int
+@t3 = &zs
+var @t4 : int
+@t4 = @t3 + 8
+*@t4 = k
+ifz 0 goto L2
+output L1
+label L2
+var @t5 : int
+@t5 = &zs
+var @t6 : int
+@t6 = @t5 + 8
+var @t7 : int
+@t7 = *@t6
+var @t8 : int
+@t8 = @t7 + 100
+i = @t8
+var @t9 : int
+@t9 = &zs
+var @t10 : int
+@t10 = @t9 + 4
+var @t11 : int
+@t11 = *@t10
+var @t12 : int
+@t12 = @t11 + 200
+j = @t12
+var @t13 : int
+@t13 = &zs
+var @t14 : int
+@t14 = *@t13
+var @t15 : int
+@t15 = @t14 + 300
+k = @t15
+ifz 0 goto L3
+output L1
+label L3
+output i
+output j
+output k
+output L1
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/struct/struct.s
+ccpl tasks completed successfully.
+✓ struct passed
+
+========================================
+Testing: struct_pointer
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+struct A {
+  int a;
+  int b;
+  int c;
+};
+
+int main() {
+  struct A a1;
+  struct A* p = &a1;
+  (p->c = 10);
+  output p->c;
+  return 0;
+}
+
+
+
+
+=== Global Symbol Table ===
+     8 : CONST_INT = 8
+     0 : CONST_INT = 0
+    10 : CONST_INT = 10
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var a1 : struct A
+var p : int
+var @t0 : int
+@t0 = &a1
+p = @t0
+var @t1 : int
+@t1 = p + 8
+*@t1 = 10
+var @t2 : int
+@t2 = p + 8
+var @t3 : int
+@t3 = *@t2
+output @t3
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/struct_pointer/struct_pointer.s
+ccpl tasks completed successfully.
+✓ struct_pointer passed
+
+========================================
+Testing: switch
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  input i;
+  switch (i) {
+  case 1:
+  (j = (i + 1));
+  output j;
+  break
+  case 2:
+  (j = (i + 2));
+  output j;
+  break
+  case 3:
+  (j = (i + 3));
+  output j;
+  break
+  default
+  output "not 1 2 3";
+  break
+}
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L7
+not 1 2 3 : TEXT @L6
+     2 : CONST_INT = 2
+     3 : CONST_INT = 3
+     1 : CONST_INT = 1
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+input i
+var @t3 : int
+@t3 = i - 3
+ifz @t3 goto L5
+var @t4 : int
+@t4 = i - 2
+ifz @t4 goto L4
+var @t5 : int
+@t5 = i - 1
+ifz @t5 goto L3
+goto L2
+label L3
+var @t0 : int
+@t0 = i + 1
+j = @t0
+output j
+goto L1
+label L4
+var @t1 : int
+@t1 = i + 2
+j = @t1
+output j
+goto L1
+label L5
+var @t2 : int
+@t2 = i + 3
+j = @t2
+output j
+goto L1
+label L2
+output L6
+goto L1
+label L1
+output L7
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/switch/switch.s
+ccpl tasks completed successfully.
+✓ switch passed
+
+========================================
+Testing: while-bc
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  (i = 0);
+  input j;
+  while ((i < j)) {
+  output i;
+  (i = (i + 1));
+  if ((i > 10)) {
+  output "break";
+  break
+}
+}
+  output "\n";
+  while ((i < j)) {
+  output i;
+  (i = (i + 1));
+  if ((i == 10)) {
+  output "continue";
+  continue
+}
+}
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+continue : TEXT @L8
+    \n : TEXT @L5
+ break : TEXT @L3
+     1 : CONST_INT = 1
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+i = 0
+input j
+label L1
+var @t0 : int
+@t0 = (i < j)
+ifz @t0 goto L2
+output i
+var @t1 : int
+@t1 = i + 1
+i = @t1
+var @t2 : int
+@t2 = (i > 10)
+ifz @t2 goto L4
+output L3
+goto L2
+label L4
+goto L1
+label L2
+output L5
+label L6
+var @t3 : int
+@t3 = (i < j)
+ifz @t3 goto L7
+output i
+var @t4 : int
+@t4 = i + 1
+i = @t4
+var @t5 : int
+@t5 = (i == 10)
+ifz @t5 goto L9
+output L8
+goto L6
+label L9
+goto L6
+label L7
+output L5
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/while-bc/while-bc.s
+ccpl tasks completed successfully.
+✓ while-bc passed
+
+========================================
+Testing: while
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int i;
+  int j;
+  (i = 0);
+  input j;
+  while ((i < j)) {
+  output i;
+  (i = (i + 1));
+}
+  output "\n";
+}
+
+
+
+
+=== Global Symbol Table ===
+    \n : TEXT @L3
+     1 : CONST_INT = 1
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var i : int
+var j : int
+i = 0
+input j
+label L1
+var @t0 : int
+@t0 = (i < j)
+ifz @t0 goto L2
+output i
+var @t1 : int
+@t1 = i + 1
+i = @t1
+goto L1
+label L2
+output L3
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/while/while.s
+ccpl tasks completed successfully.
+✓ while passed
+
+========================================
+Testing: while_opt
+========================================
+Parsing completed successfully.
+AST building completed successfully.
+=== AST ===
+int main() {
+  int count;
+  (count = 0);
+  while ((count < 10)) {
+  (count = (count + 1));
+}
+  output count;
+  return 0;
+}
+
+
+
+
+=== Global Symbol Table ===
+     1 : CONST_INT = 1
+    10 : CONST_INT = 10
+     0 : CONST_INT = 0
+  main : FUNC[int]()
+
+=== Original TAC ===
+label main
+begin
+var count : int
+count = 0
+label L1
+var @t0 : int
+@t0 = (count < 10)
+ifz @t0 goto L2
+var @t1 : int
+@t1 = count + 1
+count = @t1
+goto L1
+label L2
+output count
+return 0
+end
+
+=== Assembly Code Generation ===
+Assembly code written to test_results/while_opt/while_opt.s
+ccpl tasks completed successfully.
+✓ while_opt passed
+
+========================================
+All tests completed
+========================================
+
+==== TEST SUMMARY ===
+Total tests: 37
+Passed: 37
+Failed: 0
+Timestamp: 2025-12-01 18:35:55

@@ -6,115 +6,115 @@ namespace twlm::ccpl::abstraction
 {
 std::string Type::to_string() const
 {
-    std::ostringstream oss;
+    std::ostringstream out;
     switch (kind)
     {
         case TypeKind::BASIC:
-            oss << data_type_to_string(basic_type);
+            out << data_type_to_string(basic_type);
             break;
         case TypeKind::POINTER:
-            oss << base_type->to_string() << "*";
+            out << base_type->to_string() << "*";
             break;
         case TypeKind::ARRAY:
-            oss << base_type->to_string() << "[" << array_size << "]";
+            out << base_type->to_string() << "[" << array_size << "]";
             break;
         case TypeKind::FUNCTION:
-            oss << return_type->to_string() << "(";
-            for (size_t i = 0; i < param_types.size(); ++i)
+            out << return_type->to_string() << "(";
+            for (size_t idx = 0; idx < param_types.size(); ++idx)
             {
-                if (i > 0)
-                    oss << ", ";
-                oss << param_types[i]->to_string();
+                if (idx > 0)
+                    out << ", ";
+                out << param_types[idx]->to_string();
             }
-            oss << ")";
+            out << ")";
             break;
         case TypeKind::STRUCT:
-            oss << "struct " << struct_name;
+            out << "struct " << struct_name;
             break;
     }
-    return oss.str();
+    return out.str();
 }
 
 std::string BinaryOpExpr::to_string() const
 {
-    std::ostringstream oss;
-    oss << "(" << left->to_string();
+    std::ostringstream out;
+    out << "(" << left->to_string();
     switch (op)
     {
         case TAC_OP::ADD:
-            oss << " + ";
+            out << " + ";
             break;
         case TAC_OP::SUB:
-            oss << " - ";
+            out << " - ";
             break;
         case TAC_OP::MUL:
-            oss << " * ";
+            out << " * ";
             break;
         case TAC_OP::DIV:
-            oss << " / ";
+            out << " / ";
             break;
         case TAC_OP::EQ:
-            oss << " == ";
+            out << " == ";
             break;
         case TAC_OP::NE:
-            oss << " != ";
+            out << " != ";
             break;
         case TAC_OP::LT:
-            oss << " < ";
+            out << " < ";
             break;
         case TAC_OP::LE:
-            oss << " <= ";
+            out << " <= ";
             break;
         case TAC_OP::GT:
-            oss << " > ";
+            out << " > ";
             break;
         case TAC_OP::GE:
-            oss << " >= ";
+            out << " >= ";
             break;
         default:
-            oss << " ? ";
+            out << " ? ";
             break;
     }
-    oss << right->to_string() << ")";
-    return oss.str();
+    out << right->to_string() << ")";
+    return out.str();
 }
 
 std::string UnaryOpExpr::to_string() const
 {
-    std::ostringstream oss;
+    std::ostringstream out;
     switch (op)
     {
         case TAC_OP::NEG:
-            oss << "-";
+            out << "-";
             break;
         default:
-            oss << "?";
+            out << "?";
             break;
     }
-    oss << operand->to_string();
-    return oss.str();
+    out << operand->to_string();
+    return out.str();
 }
 
 std::string AssignExpr::to_string() const
 {
-    std::ostringstream oss;
+    std::ostringstream out;
     // for some reason, parser may not properly recognize the priority of expressions.
-    oss << "(" << target->to_string() << " = " << value->to_string() << ")";
-    return oss.str();
+    out << "(" << target->to_string() << " = " << value->to_string() << ")";
+    return out.str();
 }
 
 std::string FuncCallExpr::to_string() const
 {
-    std::ostringstream oss;
-    oss << func_name << "(";
-    for (size_t i = 0; i < arguments.size(); ++i)
+    std::ostringstream out;
+    out << func_name << "(";
+    for (size_t idx = 0; idx < arguments.size(); ++idx)
     {
-        if (i > 0)
-            oss << ", ";
-        oss << arguments[i]->to_string();
+        if (idx > 0)
+            out << ", ";
+        out << arguments[idx]->to_string();
     }
-    oss << ")";
-    return oss.str();
+    out << ")";
+    return out.str();
 }
 
 std::string ArrayAccessExpr::to_string() const
@@ -135,13 +135,13 @@ bool ArrayAccessExpr::all_constant_access() const
 
     if (this->array->kind == ASTNodeKind::ARRAY_ACCESS)
     {
-        const ArrayAccessExpr* cur = dynamic_cast<const ArrayAccessExpr*>(this->array.get());
-        return cur->all_constant_access();
+        const ArrayAccessExpr* cur_expr = dynamic_cast<const ArrayAccessExpr*>(this->array.get());
+        return cur_expr->all_constant_access();
     }
     else if (this->array->kind == ASTNodeKind::MEMBER_ACCESS)
     {
-        const MemberAccessExpr* cur = dynamic_cast<const MemberAccessExpr*>(this->array.get());
-        return cur->all_constant_access();
+        const MemberAccessExpr* cur_expr = dynamic_cast<const MemberAccessExpr*>(this->array.get());
+        return cur_expr->all_constant_access();
     }
     return true;
 }
@@ -160,13 +160,13 @@ bool MemberAccessExpr::all_constant_access() const
 
     if (this->object->kind == ASTNodeKind::ARRAY_ACCESS)
     {
-        const ArrayAccessExpr* cur = dynamic_cast<const ArrayAccessExpr*>(this->object.get());
-        return cur->all_constant_access();
+        const ArrayAccessExpr* cur_expr = dynamic_cast<const ArrayAccessExpr*>(this->object.get());
+        return cur_expr->all_constant_access();
     }
     else if (this->object->kind == ASTNodeKind::MEMBER_ACCESS)
     {
-        const MemberAccessExpr* cur = dynamic_cast<const MemberAccessExpr*>(this->object.get());
-        return cur->all_constant_access();
+        const MemberAccessExpr* cur_expr = dynamic_cast<const MemberAccessExpr*>(this->object.get());
+        return cur_expr->all_constant_access();
     }
     return true;
 }
@@ -192,25 +192,25 @@ std::string ExprStmt::to_string() const
 
 std::string BlockStmt::to_string() const
 {
-    std::ostringstream oss;
-    oss << "{\n";
+    std::ostringstream out;
+    out << "{\n";
     for (const auto& stmt : statements)
     {
-        oss << "  " << stmt->to_string() << "\n";
+        out << "  " << stmt->to_string() << "\n";
     }
-    oss << "}";
-    return oss.str();
+    out << "}";
+    return out.str();
 }
 
 std::string IfStmt::to_string() const
 {
-    std::ostringstream oss;
-    oss << "if (" << condition->to_string() << ") " << then_branch->to_string();
+    std::ostringstream out;
+    out << "if (" << condition->to_string() << ") " << then_branch->to_string();
     if (else_branch)
     {
-        oss << " else " << else_branch->to_string();
+        out << " else " << else_branch->to_string();
     }
-    return oss.str();
+    return out.str();
 }
 
 std::string WhileStmt::to_string() const
@@ -220,18 +220,18 @@ std::string WhileStmt::to_string() const
 
 std::string ForStmt::to_string() const
 {
-    std::ostringstream oss;
-    oss << "for (";
+    std::ostringstream out;
+    out << "for (";
     if (init)
-        oss << init->to_string();
-    oss << "; ";
+        out << init->to_string();
+    out << "; ";
     if (condition)
-        oss << condition->to_string();
-    oss << "; ";
+        out << condition->to_string();
+    out << "; ";
     if (update)
-        oss << update->to_string();
-    oss << ") " << body->to_string();
-    return oss.str();
+        out << update->to_string();
+    out << ") " << body->to_string();
+    return out.str();
 }
 
 std::string ReturnStmt::to_string() const
@@ -265,14 +265,14 @@ std::string CaseStmt::to_string() const
 
 std::string VarDecl::to_string() const
 {
-    std::ostringstream oss;
-    oss << var_type->to_string() << " " << name;
+    std::ostringstream out;
+    out << var_type->to_string() << " " << name;
     if (init_value)
     {
-        oss << " = " << init_value->to_string();
+        out << " = " << init_value->to_string();
     }
-    oss << ";";
-    return oss.str();
+    out << ";";
+    return out.str();
 }
 
 std::string ParamDecl::to_string() const
@@ -282,46 +282,46 @@ std::string ParamDecl::to_string() const
 
 std::string FuncDecl::to_string() const
 {
-    std::ostringstream oss;
-    oss << return_type->to_string() << " " << name << "(";
-    for (size_t i = 0; i < parameters.size(); ++i)
+    std::ostringstream out;
+    out << return_type->to_string() << " " << name << "(";
+    for (size_t idx = 0; idx < parameters.size(); ++idx)
     {
-        if (i > 0)
-            oss << ", ";
-        oss << parameters[i]->to_string();
+        if (idx > 0)
+            out << ", ";
+        out << parameters[idx]->to_string();
     }
-    oss << ")";
+    out << ")";
     if (body)
     {
-        oss << " " << body->to_string();
+        out << " " << body->to_string();
     }
     else
     {
-        oss << ";";
+        out << ";";
     }
-    return oss.str();
+    return out.str();
 }
 
 std::string StructDecl::to_string() const
 {
-    std::ostringstream oss;
-    oss << "struct " << name << " {\n";
+    std::ostringstream out;
+    out << "struct " << name << " {\n";
     for (const auto& field : fields)
     {
-        oss << "  " << field->to_string() << "\n";
+        out << "  " << field->to_string() << "\n";
     }
-    oss << "};";
-    return oss.str();
+    out << "};";
+    return out.str();
 }
 
 std::string Program::to_string() const
 {
-    std::ostringstream oss;
+    std::ostringstream out;
     for (const auto& decl : declarations)
     {
-        oss << decl->to_string() << "\n\n";
+        out << decl->to_string() << "\n\n";
     }
-    return oss.str();
+    return out.str();
 }
 
 } // namespace twlm::ccpl::abstraction

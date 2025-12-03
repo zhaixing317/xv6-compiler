@@ -49,25 +49,25 @@ int main(int argc, char* argv[])
     try
     {
         yy::parser parser;
-        int result = parser.parse();
+        int parse_result = parser.parse();
         fclose(input_file);
 
-        if (result != 0)
+        if (parse_result != 0)
         {
             std::cerr << "Parsing failed" << std::endl;
-            return result;
+            return parse_result;
         }
 
-        auto program = ast_builder.get_program();
+        auto ast_program = ast_builder.get_program();
 
         std::clog << "=== AST ===" << std::endl;
-        std::clog << program->to_string() << std::endl;
+        std::clog << ast_program->to_string() << std::endl;
         std::clog << std::endl;
 
         twlm::ccpl::modules::ASTToTACGenerator tac_generator;
-        tac_generator.generate(program);
+        tac_generator.generate(ast_program);
 
-        auto& tac_gen = tac_generator.get_tac_generator();
+    auto& tac_gen = tac_generator.get_tac_generator();
         tac_gen.print_symbol_table();
 
         std::clog << "=== Original TAC ===" << std::endl;
@@ -76,8 +76,8 @@ int main(int argc, char* argv[])
 
         if (enable_optimization)
         {
-            twlm::ccpl::modules::TACOptimizer opt(tac_gen.get_tac_first());
-            opt.optimize();
+            twlm::ccpl::modules::TACOptimizer tac_optimizer(tac_gen.get_tac_first());
+            tac_optimizer.optimize();
             std::clog << "=== Optimized TAC ===" << std::endl;
             tac_gen.print_tac(std::clog);
             std::clog << std::endl;

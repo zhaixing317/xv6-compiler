@@ -113,9 +113,9 @@ void BlockBuilder::build_cfg()
     }
 
     // 为每个基础块建立前驱和后继关系
-    for (size_t i = 0; i < basic_blocks.size(); ++i)
+    for (size_t idx = 0; idx < basic_blocks.size(); ++idx)
     {
-        auto block = basic_blocks[i];
+        auto block = basic_blocks[idx];
         auto end_instr = block->end;
 
         if (!end_instr)
@@ -148,9 +148,9 @@ void BlockBuilder::build_cfg()
                 }
 
                 // 2. 顺序执行的下一个基础块（fallthrough）
-                if (i + 1 < basic_blocks.size())
+                if (idx + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[i + 1];
+                    auto next_block = basic_blocks[idx + 1];
                     block->successors.push_back(next_block);
                     next_block->predecessors.push_back(block);
                 }
@@ -165,9 +165,9 @@ void BlockBuilder::build_cfg()
             case TAC_OP::LABEL:
                 // 如果基础块只有一个LABEL指令，它会顺序执行到下一个块
                 // （这通常不应该发生，但为了健壮性处理）
-                if (block->start == block->end && i + 1 < basic_blocks.size())
+                if (block->start == block->end && idx + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[i + 1];
+                    auto next_block = basic_blocks[idx + 1];
                     block->successors.push_back(next_block);
                     next_block->predecessors.push_back(block);
                 }
@@ -175,9 +175,9 @@ void BlockBuilder::build_cfg()
 
             default:
                 // 其他指令：顺序执行到下一个基础块
-                if (i + 1 < basic_blocks.size())
+                if (idx + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[i + 1];
+                    auto next_block = basic_blocks[idx + 1];
                     // 检查下一个块是否是新函数的开始（避免跨函数连接）
                     if (next_block->start && next_block->start->op == TAC_OP::LABEL)
                     {
@@ -217,11 +217,11 @@ void BlockBuilder::print_basic_blocks(std::ostream& os)
         }
         else
         {
-            for (size_t i = 0; i < block->predecessors.size(); ++i)
+            for (size_t idx = 0; idx < block->predecessors.size(); ++idx)
             {
-                if (i > 0)
+                if (idx > 0)
                     os << ", ";
-                os << block->predecessors[i]->id;
+                os << block->predecessors[idx]->id;
             }
         }
         os << std::endl;
@@ -233,11 +233,11 @@ void BlockBuilder::print_basic_blocks(std::ostream& os)
         }
         else
         {
-            for (size_t i = 0; i < block->successors.size(); ++i)
+            for (size_t idx = 0; idx < block->successors.size(); ++idx)
             {
-                if (i > 0)
+                if (idx > 0)
                     os << ", ";
-                os << block->successors[i]->id;
+                os << block->successors[idx]->id;
             }
         }
         os << std::endl;

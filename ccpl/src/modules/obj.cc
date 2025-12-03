@@ -15,9 +15,9 @@ ObjGenerator::ObjGenerator(std::ostream& out, TACGenerator& tac_generator)
     : output(out), tac_gen(tac_generator), tos(0), tof(0), oof(0), oon(0)
 {
     // Initialize register descriptors
-    for (int i = 0; i < R_NUM; i++)
+    for (int reg = 0; reg < R_NUM; reg++)
     {
-        rdesc_clear(i);
+        rdesc_clear(reg);
     }
 }
 
@@ -30,11 +30,11 @@ void ObjGenerator::rdesc_clear(int r)
 void ObjGenerator::rdesc_fill(int r, std::shared_ptr<SYM> s, RegState state)
 {
     // Clear any other register that holds this variable
-    for (int i = R_GEN; i < R_NUM; i++)
+    for (int reg = R_GEN; reg < R_NUM; reg++)
     {
-        if (reg_desc[i].var == s)
+        if (reg_desc[reg].var == s)
         {
-            rdesc_clear(i);
+            rdesc_clear(reg);
         }
     }
 
@@ -90,15 +90,16 @@ void ObjGenerator::asm_clear_all_regs()
 void ObjGenerator::asm_load(int r, std::shared_ptr<SYM> s)
 {
     // Check if already in a register
-    for (int i = R_GEN; i < R_NUM; i++)
+    for (int reg = R_GEN; reg < R_NUM; reg++)
     {
-        if (reg_desc[i].var == s)
+        if (reg_desc[reg].var == s)
         {
             // Load from the register
-            output << "\tLOD R" << r << ",R" << i << "\n";
+            output << "\tLOD R" << r << ",R" << reg << "\n";
             return;
         }
     }
+
 
     // Not in a register, load based on symbol type
     switch (s->type)
@@ -307,11 +308,11 @@ void ObjGenerator::asm_cond(const std::string& op, std::shared_ptr<SYM> a, const
         int r = -1;
 
         // Check if in register
-        for (int i = R_GEN; i < R_NUM; i++)
+        for (int reg = R_GEN; reg < R_NUM; reg++)
         {
-            if (reg_desc[i].var == a)
+            if (reg_desc[reg].var == a)
             {
-                r = i;
+                r = reg;
                 break;
             }
         }

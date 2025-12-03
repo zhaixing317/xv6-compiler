@@ -24,6 +24,7 @@ class TACOptimizer
 
     bool constant_folding(std::shared_ptr<TAC> tac);
     bool constant_propagation(std::shared_ptr<TAC> tac);
+    bool common_subexpression_elimination(std::shared_ptr<TAC> tac);
     bool copy_propagation(std::shared_ptr<TAC> tac);
     bool dead_code_elimination(std::shared_ptr<TAC> tac);
     void optimize_block(std::shared_ptr<BasicBlock> block);

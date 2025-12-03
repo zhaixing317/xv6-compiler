@@ -79,11 +79,11 @@ std::shared_ptr<TAC> ASTToTACGenerator::generate_var_decl(std::shared_ptr<VarDec
             init_code = tac_gen.join_tac(init_code, arr_sym->code);
 
             int stride = metadata->element_size * metadata->get_stride(0);
-            for (size_t i = 0; i < init_list->elements.size(); ++i)
+            for (size_t idx = 0; idx < init_list->elements.size(); ++idx)
             {
-                auto elem_exp = generate_expression(init_list->elements[i]);
+                auto elem_exp = generate_expression(init_list->elements[idx]);
                 init_code = tac_gen.join_tac(init_code, elem_exp->code);
-                auto const_offset = tac_gen.mk_const(i * stride);
+                auto const_offset = tac_gen.mk_const(idx * stride);
                 // calculate address
                 auto addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
                 auto tmp_tac = tac_gen.mk_tac(TAC_OP::VAR, addr_tmp);

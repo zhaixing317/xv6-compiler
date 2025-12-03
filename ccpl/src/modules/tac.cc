@@ -1012,11 +1012,11 @@ void TACGenerator::print_symbol_table(std::ostream& os)
                 break;
             case SYM_TYPE::FUNC:
                 os << "FUNC[" << data_type_to_string(sym->return_type) << "](";
-                for (size_t i = 0; i < sym->param_types.size(); ++i)
+                for (size_t idx = 0; idx < sym->param_types.size(); ++idx)
                 {
-                    if (i > 0)
+                    if (idx > 0)
                         os << ", ";
-                    os << data_type_to_string(sym->param_types[i]);
+                    os << data_type_to_string(sym->param_types[idx]);
                 }
                 os << ")";
                 break;

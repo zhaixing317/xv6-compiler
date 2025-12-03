@@ -184,9 +184,11 @@ bool TACOptimizer::constant_propagation(std::shared_ptr<TAC> tac)
             }
         }
 
-        // 对于 RETURN、OUTPUT、IFZ、ACTUAL 等指令，替换 a 操作数
+        // 对于 RETURN、OUTPUT、ACTUAL 等指令，替换 a 操作数
+        // 注意：出于安全性考虑，我们刻意不对 IFZ 的 a 操作数做常量传播，
+        // 因为把循环或分支条件替换为常量会很容易在存在循环时改变语义。
         if (current->op == TAC_OP::RETURN || current->op == TAC_OP::OUTPUT ||
-            current->op == TAC_OP::IFZ || current->op == TAC_OP::ACTUAL)
+            current->op == TAC_OP::ACTUAL)
         {
             if (current->a && current->a->type == SYM_TYPE::VAR)
             {
@@ -207,7 +209,14 @@ bool TACOptimizer::constant_propagation(std::shared_ptr<TAC> tac)
             {
                 if (current->a->type == SYM_TYPE::VAR)
                 {
-                    const_map[current->a] = val;
+                    // Only record constants for temporaries (e.g. @t0). Avoid
+                    // treating user variables (loop counters, inputs) as
+                    // global constants because that can change control-flow
+                    // semantics when loops are present.
+                    if (!current->a->name.empty() && current->a->name[0] == '@')
+                    {
+                        const_map[current->a] = val;
+                    }
                 }
             }
             else
@@ -251,10 +260,20 @@ bool TACOptimizer::copy_propagation(std::shared_ptr<TAC> tac)
     while (current != nullptr)
     {
         // 处理简单的拷贝赋值 a = b（b不是常量）
+        // Only record copies when the LHS is a temporary to avoid
+        // propagating user-level variable names across control-flow.
         if (current->op == TAC_OP::COPY && current->a && current->b &&
             current->b->type == SYM_TYPE::VAR)
         {
-            copy_map[current->a] = current->b;
+            if (!current->a->name.empty() && current->a->name[0] == '@')
+            {
+                copy_map[current->a] = current->b;
+            }
+            else
+            {
+                // if LHS is not a temp, ensure it doesn't retain stale mapping
+                copy_map.erase(current->a);
+            }
         }
         // 如果变量被重新赋值，清除其拷贝信息
         else if (current->a)
@@ -284,6 +303,124 @@ bool TACOptimizer::copy_propagation(std::shared_ptr<TAC> tac)
             {
                 current->c = it->second;
                 changed = true;
+            }
+        }
+
+        current = current->next;
+    }
+
+    return changed;
+}
+
+// Common Subexpression Elimination
+bool TACOptimizer::common_subexpression_elimination(std::shared_ptr<TAC> tac)
+{
+    bool changed = false;
+
+    // map expression key -> result symbol
+    std::unordered_map<std::string, std::shared_ptr<SYM>> expr_map;
+
+    auto sym_repr = [](const std::shared_ptr<SYM>& s) -> std::string {
+        if (!s) return "#";
+        if (s->type == SYM_TYPE::VAR)
+        {
+            // address-based id is stable for same SYM shared_ptr
+            std::ostringstream oss;
+            oss << "v@" << s.get();
+            return oss.str();
+        }
+        else if (s->type == SYM_TYPE::CONST_INT)
+        {
+            return std::to_string(std::get<int>(s->value));
+        }
+        else if (s->type == SYM_TYPE::CONST_CHAR)
+        {
+            int v = (int)std::get<char>(s->value);
+            return std::to_string(v);
+        }
+        else
+        {
+            std::ostringstream oss;
+            oss << "o@" << s.get();
+            return oss.str();
+        }
+    };
+
+    auto key_for = [&](std::shared_ptr<TAC> t)->std::string {
+        if (!t) return std::string();
+        // only handle pure binary ops
+        switch (t->op)
+        {
+            case TAC_OP::ADD:
+            case TAC_OP::SUB:
+            case TAC_OP::MUL:
+            case TAC_OP::DIV:
+            case TAC_OP::EQ:
+            case TAC_OP::NE:
+            case TAC_OP::LT:
+            case TAC_OP::LE:
+            case TAC_OP::GT:
+            case TAC_OP::GE:
+            {
+                std::string ob = sym_repr(t->b);
+                std::string oc = sym_repr(t->c);
+                // normalize commutative ops
+                if (t->op == TAC_OP::ADD || t->op == TAC_OP::MUL || t->op == TAC_OP::EQ || t->op == TAC_OP::NE)
+                {
+                    if (oc < ob) std::swap(ob, oc);
+                }
+                std::ostringstream oss;
+                oss << (int)t->op << ':' << ob << ':' << oc;
+                return oss.str();
+            }
+            default:
+                return std::string();
+        }
+    };
+
+    auto current = tac;
+    while (current != nullptr)
+    {
+        // if this is a binary pure op that we can hash
+        std::string key = key_for(current);
+        if (!key.empty() && current->a && current->b && current->c)
+        {
+            // don't touch pointer related operations
+            bool is_pointer_op = (current->op == TAC_OP::ADDR || current->op == TAC_OP::LOAD_PTR || current->op == TAC_OP::STORE_PTR);
+            if (!is_pointer_op)
+            {
+                auto it = expr_map.find(key);
+                if (it != expr_map.end())
+                {
+                    // replace this instruction with a copy from previous result
+                    current->op = TAC_OP::COPY;
+                    current->b = it->second;
+                    current->c = nullptr;
+                    changed = true;
+                }
+                else
+                {
+                    // record result symbol for this expression
+                    expr_map[key] = current->a;
+                }
+            }
+        }
+
+        // if this instruction assigns to a variable, invalidate any expressions depending on it
+        if (current->a && current->a->type == SYM_TYPE::VAR)
+        {
+            std::string varid;
+            {
+                std::ostringstream oss; oss << "v@" << current->a.get(); varid = oss.str();
+            }
+            // remove any expr whose key contains varid
+            for (auto it = expr_map.begin(); it != expr_map.end(); )
+            {
+                if (it->first.find(varid) != std::string::npos)
+                {
+                    it = expr_map.erase(it);
+                }
+                else ++it;
             }
         }
 
@@ -364,26 +501,45 @@ void TACOptimizer::optimize_block(std::shared_ptr<BasicBlock> block)
 {
     auto start = block->start;
     bool changed = true;
-    int iter = 0;
+    int iter_count = 0;
     const int MAX_ITER = 10; // 最多迭代次数
 
-    while (changed && iter < MAX_ITER)
+    while (changed && iter_count < MAX_ITER)
     {
+        // Keep this loop conservative: avoid aggressive propagation that
+        // may incorrectly replace variables which are modified in loops.
+        // We run a smaller, safer set of passes here: folding, CSE and DCE.
         changed = false;
-        iter++;
+        iter_count++;
 
-        if (constant_propagation(start))
-        {
-            changed = true;
-        }
+        // constant_folding is safe (only folds when both operands are constants)
         if (constant_folding(start))
         {
             changed = true;
         }
+
+        // conservative constant propagation (intrablock only). We avoid
+        // propagating into IFZ (see above) to prevent changing loop/branch
+        // conditions. This is a safer incremental re-enablement compared to
+        // fully global propagation.
+        if (constant_propagation(start))
+        {
+            changed = true;
+        }
+
+        // copy propagation within block
         if (copy_propagation(start))
         {
             changed = true;
         }
+
+        // common subexpression elimination (intra-block, conservative)
+        if (common_subexpression_elimination(start))
+        {
+            changed = true;
+        }
+
+        // dead code elimination to remove trivially unused temporaries
         if (dead_code_elimination(start))
         {
             changed = true;
