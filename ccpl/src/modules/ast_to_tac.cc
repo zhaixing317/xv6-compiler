@@ -73,31 +73,31 @@ std::shared_ptr<TAC> ASTToTACGenerator::generate_var_decl(std::shared_ptr<VarDec
                                          decl->name);
             }
 
-            std::shared_ptr<TAC> init_code = nullptr;
-            auto arr_sym =
+            std::shared_ptr<TAC> init_code_seq = nullptr;
+            auto base_array_sym =
                 tac_gen.do_address_of(tac_gen.mk_exp(tac_gen.get_var(decl->name), nullptr));
-            init_code = tac_gen.join_tac(init_code, arr_sym->code);
+            init_code_seq = tac_gen.join_tac(init_code_seq, base_array_sym->code);
 
             int stride = metadata->element_size * metadata->get_stride(0);
-            for (size_t idx = 0; idx < init_list->elements.size(); ++idx)
+            for (size_t elem_index = 0; elem_index < init_list->elements.size(); ++elem_index)
             {
-                auto elem_exp = generate_expression(init_list->elements[idx]);
-                init_code = tac_gen.join_tac(init_code, elem_exp->code);
-                auto const_offset = tac_gen.mk_const(idx * stride);
+                auto elem_exp = generate_expression(init_list->elements[elem_index]);
+                init_code_seq = tac_gen.join_tac(init_code_seq, elem_exp->code);
+                auto const_offset = tac_gen.mk_const(elem_index * stride);
                 // calculate address
-                auto addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
-                auto tmp_tac = tac_gen.mk_tac(TAC_OP::VAR, addr_tmp);
-                auto addr_calc =
-                    tac_gen.mk_tac(TAC_OP::ADD, addr_tmp, arr_sym->place, const_offset);
+                auto init_elem_addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
+                auto addr_decl_tac = tac_gen.mk_tac(TAC_OP::VAR, init_elem_addr_tmp);
+                auto addr_add_tac =
+                    tac_gen.mk_tac(TAC_OP::ADD, init_elem_addr_tmp, base_array_sym->place, const_offset);
                 // store value
                 auto store_tac =
-                    tac_gen.mk_tac(TAC_OP::STORE_PTR, addr_tmp, elem_exp->place, nullptr);
+                    tac_gen.mk_tac(TAC_OP::STORE_PTR, init_elem_addr_tmp, elem_exp->place, nullptr);
 
-                init_code = tac_gen.join_tac(init_code, tmp_tac);
-                init_code = tac_gen.join_tac(init_code, addr_calc);
-                init_code = tac_gen.join_tac(init_code, store_tac);
+                init_code_seq = tac_gen.join_tac(init_code_seq, addr_decl_tac);
+                init_code_seq = tac_gen.join_tac(init_code_seq, addr_add_tac);
+                init_code_seq = tac_gen.join_tac(init_code_seq, store_tac);
             }
-            return tac_gen.join_tac(tac, init_code);
+            return tac_gen.join_tac(tac, init_code_seq);
         }
         return tac;
     }
@@ -551,15 +551,15 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_assign(std::shared_ptr<AssignEx
         auto deref_expr = std::dynamic_pointer_cast<DereferenceExpr>(expr->target);
 
         // Generate the pointer expression
-        auto ptr_exp = generate_expression(deref_expr->operand);
-        if (!ptr_exp || !ptr_exp->place)
+        auto pointer_expr = generate_expression(deref_expr->operand);
+        if (!pointer_expr || !pointer_expr->place)
         {
             std::cerr << "Error: Invalid pointer for dereference assignment" << std::endl;
             return nullptr;
         }
 
         // assign: *ptr = value
-        auto assign_tac = tac_gen.do_pointer_assign(ptr_exp, value_exp);
+        auto assign_tac = tac_gen.do_pointer_assign(pointer_expr, value_exp);
         return tac_gen.mk_exp(value_exp->place, assign_tac);
     }
 
@@ -751,8 +751,8 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_member_address(
         else
         {
             // Get address of base struct
-            auto base_exp = tac_gen.mk_exp(base_var, nullptr);
-            base_addr = tac_gen.do_address_of(base_exp);
+            auto base_var_exp = tac_gen.mk_exp(base_var, nullptr);
+            base_addr = tac_gen.do_address_of(base_var_exp);
             struct_type_name = base_var->struct_type_name;
         }
     }
@@ -810,15 +810,15 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_member_address(
         offset_exp->data_type = DATA_TYPE::INT;
 
         // Generate direct ADD without pointer arithmetic scaling
-        auto result_temp = tac_gen.mk_tmp(DATA_TYPE::INT);
-        result_temp->is_pointer = true; // Result is a pointer
-        auto result_decl = tac_gen.mk_tac(TAC_OP::VAR, result_temp);
-        result_decl->prev = base_addr->code;
+        auto result_addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
+        result_addr_tmp->is_pointer = true; // Result is a pointer
+        auto result_decl_tac = tac_gen.mk_tac(TAC_OP::VAR, result_addr_tmp);
+        result_decl_tac->prev = base_addr->code;
 
-        auto add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_temp, base_addr->place, offset_const);
-        add_tac->prev = result_decl;
+        auto addr_add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_addr_tmp, base_addr->place, offset_const);
+        addr_add_tac->prev = result_decl_tac;
 
-        auto result = tac_gen.mk_exp(result_temp, add_tac);
+        auto result = tac_gen.mk_exp(result_addr_tmp, addr_add_tac);
         result->data_type = DATA_TYPE::INT;
         return result;
     }
@@ -904,9 +904,9 @@ std::shared_ptr<EXP> ASTToTACGenerator::expr_vector_to_list(
         return nullptr;
 
     std::shared_ptr<EXP> result = nullptr;
-    for (auto it = exprs.rbegin(); it != exprs.rend(); ++it)
+    for (auto rev_it = exprs.rbegin(); rev_it != exprs.rend(); ++rev_it)
     {
-        auto exp = generate_expression(*it);
+        auto exp = generate_expression(*rev_it);
         if (exp)
         {
             exp->next = result;
@@ -1059,22 +1059,22 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_array_address(
         auto var_sym = tac_gen.get_var(id->name);
         if (var_sym && var_sym->is_pointer)
         {
-            auto ptr_exp = generate_expression(expr->array);
-            if (!ptr_exp || !ptr_exp->place)
+            auto pointer_expr = generate_expression(expr->array);
+            if (!pointer_expr || !pointer_expr->place)
             {
                 std::cerr << "Error: Failed to generate pointer expression" << std::endl;
                 return nullptr;
             }
 
-            auto index_exp = generate_expression(expr->index);
-            if (!index_exp || !index_exp->place)
+            auto index_expr = generate_expression(expr->index);
+            if (!index_expr || !index_expr->place)
             {
                 std::cerr << "Error: Failed to generate index expression" << std::endl;
                 return nullptr;
             }
 
             // Calculate and return address: p + i
-            return tac_gen.do_bin(TAC_OP::ADD, ptr_exp, index_exp);
+            return tac_gen.do_bin(TAC_OP::ADD, pointer_expr, index_expr);
         }
     }
 
@@ -1129,15 +1129,15 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_array_address(
         }
 
         // Get address of the base variable
-        auto base_exp = tac_gen.mk_exp(base_var, nullptr);
-        base_addr = tac_gen.do_address_of(base_exp);
+        auto base_var_exp = tac_gen.mk_exp(base_var, nullptr);
+        base_addr = tac_gen.do_address_of(base_var_exp);
     }
 
     if (constant_indices.size() == access_chain.size() && constant_indices.size() > 0)
     {
         int element_offset = 0;
-        for (size_t dim = 0; dim < constant_indices.size(); ++dim)
-            element_offset += constant_indices[dim] * metadata->get_stride(dim);
+        for (size_t dim_index = 0; dim_index < constant_indices.size(); ++dim_index)
+            element_offset += constant_indices[dim_index] * metadata->get_stride(dim_index);
 
         int compile_time_offset = element_offset * metadata->element_size;
 
@@ -1149,15 +1149,15 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_array_address(
             return base_addr;
 
         auto offset_const = tac_gen.mk_const(compile_time_offset);
-        auto result_temp = tac_gen.mk_tmp(DATA_TYPE::INT);
-        result_temp->is_pointer = true;
-        auto result_decl = tac_gen.mk_tac(TAC_OP::VAR, result_temp);
-        result_decl->prev = base_addr->code;
+        auto result_addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
+        result_addr_tmp->is_pointer = true;
+        auto result_decl_tac = tac_gen.mk_tac(TAC_OP::VAR, result_addr_tmp);
+        result_decl_tac->prev = base_addr->code;
 
-        auto add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_temp, base_addr->place, offset_const);
-        add_tac->prev = result_decl;
+        auto addr_add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_addr_tmp, base_addr->place, offset_const);
+        addr_add_tac->prev = result_decl_tac;
 
-        auto result = tac_gen.mk_exp(result_temp, add_tac);
+        auto result = tac_gen.mk_exp(result_addr_tmp, addr_add_tac);
         result->data_type = DATA_TYPE::INT;
         return result;
     }
@@ -1165,39 +1165,39 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_array_address(
     std::shared_ptr<EXP> element_offset = nullptr;
     int constant_element_offset = 0;
 
-    for (size_t dim = 0; dim < access_chain.size(); ++dim)
+    for (size_t dim_index = 0; dim_index < access_chain.size(); ++dim_index)
     {
-        if (dim < constant_indices.size() &&
-            access_chain[dim]->index->kind == ASTNodeKind::CONST_INT)
+        if (dim_index < constant_indices.size() &&
+            access_chain[dim_index]->index->kind == ASTNodeKind::CONST_INT)
         {
-            constant_element_offset += constant_indices[dim] * metadata->get_stride(dim);
+            constant_element_offset += constant_indices[dim_index] * metadata->get_stride(dim_index);
             continue;
         }
 
-        auto index_exp = generate_expression(access_chain[dim]->index);
-        if (!index_exp || !index_exp->place)
+            auto index_expr = generate_expression(access_chain[dim_index]->index);
+        if (!index_expr || !index_expr->place)
         {
-            std::cerr << "Error: Failed to generate index for dimension " << dim << std::endl;
+            std::cerr << "Error: Failed to generate index for dimension " << dim_index << std::endl;
             return nullptr;
         }
 
-        int stride = metadata->get_stride(dim);
-        std::shared_ptr<EXP> scaled_index;
+        int stride = metadata->get_stride(dim_index);
+        std::shared_ptr<EXP> scaled_index_expr;
 
         if (stride == 1)
         {
-            scaled_index = index_exp;
+            scaled_index_expr = index_expr;
         }
         else
         {
             auto stride_sym = tac_gen.mk_const(stride);
             auto stride_exp = tac_gen.mk_exp(stride_sym, nullptr);
             stride_exp->data_type = DATA_TYPE::INT;
-            scaled_index = tac_gen.do_bin(TAC_OP::MUL, index_exp, stride_exp);
+            scaled_index_expr = tac_gen.do_bin(TAC_OP::MUL, index_expr, stride_exp);
         }
 
-        element_offset = element_offset ? tac_gen.do_bin(TAC_OP::ADD, element_offset, scaled_index)
-                                        : scaled_index;
+        element_offset = element_offset ? tac_gen.do_bin(TAC_OP::ADD, element_offset, scaled_index_expr)
+                        : scaled_index_expr;
     }
 
     std::shared_ptr<EXP> dynamic_byte_offset = nullptr;
@@ -1218,52 +1218,52 @@ std::shared_ptr<EXP> ASTToTACGenerator::generate_array_address(
         }
     }
 
-    auto result_temp = tac_gen.mk_tmp(DATA_TYPE::INT);
-    result_temp->is_pointer = true;
-    auto result_decl = tac_gen.mk_tac(TAC_OP::VAR, result_temp);
+    auto result_addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
+    result_addr_tmp->is_pointer = true;
+    auto result_decl_tac = tac_gen.mk_tac(TAC_OP::VAR, result_addr_tmp);
 
     if (dynamic_byte_offset && constant_byte_offset != 0)
     {
-        result_decl->prev = tac_gen.join_tac(base_addr->code, dynamic_byte_offset->code);
+        result_decl_tac->prev = tac_gen.join_tac(base_addr->code, dynamic_byte_offset->code);
 
-        auto temp1 = tac_gen.mk_tmp(DATA_TYPE::INT);
-        temp1->is_pointer = true;
-        auto temp1_decl = tac_gen.mk_tac(TAC_OP::VAR, temp1);
-        temp1_decl->prev = result_decl;
+        auto element_addr_tmp = tac_gen.mk_tmp(DATA_TYPE::INT);
+        element_addr_tmp->is_pointer = true;
+        auto element_addr_decl = tac_gen.mk_tac(TAC_OP::VAR, element_addr_tmp);
+        element_addr_decl->prev = result_decl_tac;
 
-        auto add1_tac =
-            tac_gen.mk_tac(TAC_OP::ADD, temp1, base_addr->place, dynamic_byte_offset->place);
-        add1_tac->prev = temp1_decl;
+        auto addr_add1_tac =
+            tac_gen.mk_tac(TAC_OP::ADD, element_addr_tmp, base_addr->place, dynamic_byte_offset->place);
+        addr_add1_tac->prev = element_addr_decl;
 
         auto const_offset = tac_gen.mk_const(constant_byte_offset);
-        auto add2_tac = tac_gen.mk_tac(TAC_OP::ADD, result_temp, temp1, const_offset);
-        add2_tac->prev = add1_tac;
+        auto addr_add2_tac = tac_gen.mk_tac(TAC_OP::ADD, result_addr_tmp, element_addr_tmp, const_offset);
+        addr_add2_tac->prev = addr_add1_tac;
 
-        auto final_result = tac_gen.mk_exp(result_temp, add2_tac);
-        final_result->data_type = DATA_TYPE::INT;
-        return final_result;
+        auto final_result_exp = tac_gen.mk_exp(result_addr_tmp, addr_add2_tac);
+        final_result_exp->data_type = DATA_TYPE::INT;
+        return final_result_exp;
     }
     else if (dynamic_byte_offset)
     {
-        result_decl->prev = tac_gen.join_tac(base_addr->code, dynamic_byte_offset->code);
-        auto add_tac =
-            tac_gen.mk_tac(TAC_OP::ADD, result_temp, base_addr->place, dynamic_byte_offset->place);
-        add_tac->prev = result_decl;
+        result_decl_tac->prev = tac_gen.join_tac(base_addr->code, dynamic_byte_offset->code);
+        auto addr_add_tac =
+            tac_gen.mk_tac(TAC_OP::ADD, result_addr_tmp, base_addr->place, dynamic_byte_offset->place);
+        addr_add_tac->prev = result_decl_tac;
 
-        auto final_result = tac_gen.mk_exp(result_temp, add_tac);
-        final_result->data_type = DATA_TYPE::INT;
-        return final_result;
+        auto final_result_exp = tac_gen.mk_exp(result_addr_tmp, addr_add_tac);
+        final_result_exp->data_type = DATA_TYPE::INT;
+        return final_result_exp;
     }
     else if (constant_byte_offset != 0)
     {
-        result_decl->prev = base_addr->code;
+        result_decl_tac->prev = base_addr->code;
         auto const_offset = tac_gen.mk_const(constant_byte_offset);
-        auto add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_temp, base_addr->place, const_offset);
-        add_tac->prev = result_decl;
+        auto addr_add_tac = tac_gen.mk_tac(TAC_OP::ADD, result_addr_tmp, base_addr->place, const_offset);
+        addr_add_tac->prev = result_decl_tac;
 
-        auto final_result = tac_gen.mk_exp(result_temp, add_tac);
-        final_result->data_type = DATA_TYPE::INT;
-        return final_result;
+        auto final_result_exp = tac_gen.mk_exp(result_addr_tmp, addr_add_tac);
+        final_result_exp->data_type = DATA_TYPE::INT;
+        return final_result_exp;
     }
     else
     {
