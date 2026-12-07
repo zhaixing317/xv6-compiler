@@ -1,0 +1,48 @@
+#!/bin/sh
+# pre-commit：提交前拦截 密钥 / 本地绝对路径 / 个人信息
+# 依据：GitHub管理会话_任务卡 第二、三条
+# 误报可跳过：git commit --no-verify（须确认后使用）
+
+fail=0
+
+# ---------- 1. 密钥扫描 ----------
+GL=$(git config --get hooks.gitleaksPath 2>/dev/null)
+[ -z "$GL" ] && GL=$(command -v gitleaks 2>/dev/null)
+if [ -n "$GL" ]; then
+  if ! "$GL" git --staged --redact --no-banner -v; then
+    echo "✗ 命中疑似密钥，提交已阻止"
+    fail=1
+  fi
+else
+  echo "! 未找到 gitleaks，跳过密钥扫描"
+fi
+
+# ---------- 2. 本地绝对路径 / 个人隐私 ----------
+PRIV="$HOME/.git-hooks/privacy-patterns.txt"
+for f in $(git diff --cached --name-only --diff-filter=ACM); do
+  [ -f "$f" ] || continue
+  case "$f" in
+    *.png|*.jpg|*.jpeg|*.gif|*.ico|*.bmp|*.pdf|*.zip|*.7z|*.gz|*.exe|*.dll|*.so|*.a|*.o|*.ko|*.bin|*.img) continue;;
+  esac
+  if grep -qE '[A-Za-z]:\\' "$f" 2>/dev/null; then
+    echo "✗ $f 含 Windows 绝对路径（改为相对路径或环境变量）"
+    fail=1
+  fi
+  if [ -f "$PRIV" ]; then
+    while IFS= read -r pat; do
+      [ -z "$pat" ] && continue
+      case "$pat" in \#*) continue;; esac
+      if grep -qE "$pat" "$f" 2>/dev/null; then
+        echo "✗ $f 命中个人隐私规则"
+        fail=1
+      fi
+    done < "$PRIV"
+  fi
+done
+
+if [ "$fail" -ne 0 ]; then
+  echo ""
+  echo "提交已阻止。逐项修正后重试；确认误报可用 git commit --no-verify 跳过。"
+  exit 1
+fi
+exit 0
