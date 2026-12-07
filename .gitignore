@@ -1,0 +1,39 @@
+# C / RISC-V 编译产物
+*.o
+*.d
+*.a
+*.so
+*.out
+*.elf
+*.bin
+*.map
+*.sym
+*.asm
+
+# xv6-riscv 构建产物
+kernel/kernel
+mkfs/mkfs
+fs.img
+user/_*
+
+# 构建目录
+build/
+dist/
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# 敏感与本地配置（硬性：一律不入库）
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets*
+credentials*
