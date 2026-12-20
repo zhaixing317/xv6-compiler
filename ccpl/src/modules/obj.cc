@@ -21,81 +21,81 @@ ObjGenerator::ObjGenerator(std::ostream& out, TACGenerator& tac_generator)
     }
 }
 
-void ObjGenerator::rdesc_clear(int r)
+void ObjGenerator::rdesc_clear(int reg)
 {
-    reg_desc[r].var = nullptr;
-    reg_desc[r].state = RegState::UNMODIFIED;
+    reg_desc[reg].var = nullptr;
+    reg_desc[reg].state = RegState::UNMODIFIED;
 }
 
-void ObjGenerator::rdesc_fill(int r, std::shared_ptr<SYM> s, RegState state)
+void ObjGenerator::rdesc_fill(int reg, std::shared_ptr<SYM> s, RegState state)
 {
     // Clear any other register that holds this variable
-    for (int reg = R_GEN; reg < R_NUM; reg++)
+    for (int reg_idx = R_GEN; reg_idx < R_NUM; reg_idx++)
     {
-        if (reg_desc[reg].var == s)
+        if (reg_desc[reg_idx].var == s)
         {
-            rdesc_clear(reg);
+            rdesc_clear(reg_idx);
         }
     }
 
-    reg_desc[r].var = s;
-    reg_desc[r].state = state;
+    reg_desc[reg].var = s;
+    reg_desc[reg].state = state;
 }
 
-void ObjGenerator::asm_write_back(int r)
+void ObjGenerator::asm_write_back(int reg)
 {
-    if (reg_desc[r].var != nullptr && reg_desc[r].state == RegState::MODIFIED)
+    if (reg_desc[reg].var != nullptr && reg_desc[reg].state == RegState::MODIFIED)
     {
-        auto var = reg_desc[r].var;
+        auto var = reg_desc[reg].var;
 
         if (var->scope == SYM_SCOPE::LOCAL)
         {
             // Local variable
             if (var->offset >= 0)
             {
-                output << "\tSTO (R" << R_BP << "+" << var->offset << "),R" << r << "\n";
+                output << "\tSTO (R" << R_BP << "+" << var->offset << "),R" << reg << "\n";
             }
             else
             {
-                output << "\tSTO (R" << R_BP << var->offset << "),R" << r << "\n";
+                output << "\tSTO (R" << R_BP << var->offset << "),R" << reg << "\n";
             }
         }
         else
         {
             // Global variable
             output << "\tLOD R" << R_TP << ",STATIC\n";
-            output << "\tSTO (R" << R_TP << "+" << var->offset << "),R" << r << "\n";
+            output << "\tSTO (R" << R_TP << "+" << var->offset << "),R" << reg << "\n";
         }
 
-        reg_desc[r].state = RegState::UNMODIFIED;
+        reg_desc[reg].state = RegState::UNMODIFIED;
     }
 }
 
 void ObjGenerator::asm_write_back_all()
 {
-    for (int r = R_GEN; r < R_NUM; r++)
+    for (int reg_idx = R_GEN; reg_idx < R_NUM; reg_idx++)
     {
-        asm_write_back(r);
+        asm_write_back(reg_idx);
     }
 }
 
 void ObjGenerator::asm_clear_all_regs()
 {
-    for (int r = R_GEN; r < R_NUM; r++)
+    for (int reg_idx = R_GEN; reg_idx < R_NUM; reg_idx++)
     {
-        rdesc_clear(r);
+        rdesc_clear(reg_idx);
     }
 }
 
-void ObjGenerator::asm_load(int r, std::shared_ptr<SYM> s)
+void ObjGenerator::asm_load(int reg, std::shared_ptr<SYM> s)
 {
     // Check if already in a register
-    for (int reg = R_GEN; reg < R_NUM; reg++)
+    for (int reg_idx = R_GEN; reg_idx < R_NUM; reg_idx++)
     {
-        if (reg_desc[reg].var == s)
+        if (reg_desc[reg_idx].var == s)
         {
             // Load from the register
-            output << "\tLOD R" << r << ",R" << reg << "\n";
+            output << "\tLOD R" << reg << ",R" << reg_idx << "\n";
             return;
         }
     }
@@ -107,14 +107,14 @@ void ObjGenerator::asm_load(int r, std::shared_ptr<SYM> s)
         case SYM_TYPE::CONST_INT:
             if (std::holds_alternative<int>(s->value))
             {
-                output << "\tLOD R" << r << "," << std::get<int>(s->value) << "\n";
+                output << "\tLOD R" << reg << "," << std::get<int>(s->value) << "\n";
             }
             break;
 
         case SYM_TYPE::CONST_CHAR:
             if (std::holds_alternative<char>(s->value))
             {
-                output << "\tLOD R" << r << "," << static_cast<int>(std::get<char>(s->value))
+                output << "\tLOD R" << reg << "," << static_cast<int>(std::get<char>(s->value))
                        << "\n";
             }
             break;
@@ -125,23 +125,23 @@ void ObjGenerator::asm_load(int r, std::shared_ptr<SYM> s)
                 // Local variable
                 if (s->offset >= 0)
                 {
-                    output << "\tLOD R" << r << ",(R" << R_BP << "+" << s->offset << ")\n";
+                    output << "\tLOD R" << reg << ",(R" << R_BP << "+" << s->offset << ")\n";
                 }
                 else
                 {
-                    output << "\tLOD R" << r << ",(R" << R_BP << s->offset << ")\n";
+                    output << "\tLOD R" << reg << ",(R" << R_BP << s->offset << ")\n";
                 }
             }
             else
             {
                 // Global variable
                 output << "\tLOD R" << R_TP << ",STATIC\n";
-                output << "\tLOD R" << r << ",(R" << R_TP << "+" << s->offset << ")\n";
+                output << "\tLOD R" << reg << ",(R" << R_TP << "+" << s->offset << ")\n";
             }
             break;
 
         case SYM_TYPE::TEXT:
-            output << "\tLOD R" << r << ",L" << s->label << "\n";
+            output << "\tLOD R" << reg << ",L" << s->label << "\n";
             break;
 
         default:
@@ -153,37 +153,37 @@ void ObjGenerator::asm_load(int r, std::shared_ptr<SYM> s)
 int ObjGenerator::reg_alloc(std::shared_ptr<SYM> s)
 {
     // Check if already in a register
-    for (int r = R_GEN; r < R_NUM; r++)
+    for (int reg = R_GEN; reg < R_NUM; reg++)
     {
-        if (reg_desc[r].var == s)
+        if (reg_desc[reg].var == s)
         {
-            if (reg_desc[r].state == RegState::MODIFIED)
+            if (reg_desc[reg].state == RegState::MODIFIED)
             {
-                asm_write_back(r);
+                asm_write_back(reg);
             }
-            return r;
+            return reg;
         }
     }
 
     // Find an empty register
-    for (int r = R_GEN; r < R_NUM; r++)
+    for (int reg = R_GEN; reg < R_NUM; reg++)
     {
-        if (reg_desc[r].var == nullptr)
+        if (reg_desc[reg].var == nullptr)
         {
-            asm_load(r, s);
-            rdesc_fill(r, s, RegState::UNMODIFIED);
-            return r;
+            asm_load(reg, s);
+            rdesc_fill(reg, s, RegState::UNMODIFIED);
+            return reg;
         }
     }
 
     // Find an unmodified register
-    for (int r = R_GEN; r < R_NUM; r++)
+    for (int reg = R_GEN; reg < R_NUM; reg++)
     {
-        if (reg_desc[r].state == RegState::UNMODIFIED)
+        if (reg_desc[reg].state == RegState::UNMODIFIED)
         {
-            asm_load(r, s);
-            rdesc_fill(r, s, RegState::UNMODIFIED);
-            return r;
+            asm_load(reg, s);
+            rdesc_fill(reg, s, RegState::UNMODIFIED);
+            return reg;
         }
     }
 

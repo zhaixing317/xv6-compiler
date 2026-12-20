@@ -212,11 +212,11 @@ std::shared_ptr<FuncDecl> ASTBuilder::make_func_decl(
 {
     // param type check
     // only basic type is supported (pointer and array are treated as int32)
-    for (const auto& param : param_list)
+    for (const auto& param_decl : param_list)
     {
-        if (param->param_type->kind != TypeKind::BASIC &&
-            param->param_type->kind != TypeKind::POINTER &&
-            param->param_type->kind != TypeKind::ARRAY)
+        if (param_decl->param_type->kind != TypeKind::BASIC &&
+            param_decl->param_type->kind != TypeKind::POINTER &&
+            param_decl->param_type->kind != TypeKind::ARRAY)
         {
             throw std::runtime_error(
                 "Function parameter type must be basic, pointer, or array type.");

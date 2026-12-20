@@ -61,14 +61,14 @@ class ObjGenerator
     int oon; // Offset of next frame
 
     // Helper methods
-    void rdesc_clear(int r);
-    void rdesc_fill(int r, std::shared_ptr<SYM> s, RegState state);
+    void rdesc_clear(int reg);
+    void rdesc_fill(int reg, std::shared_ptr<SYM> s, RegState state);
 
-    void asm_write_back(int r);
+    void asm_write_back(int reg);
     void asm_write_back_all();
     void asm_clear_all_regs();
 
-    void asm_load(int r, std::shared_ptr<SYM> s);
+    void asm_load(int reg, std::shared_ptr<SYM> s);
     int reg_alloc(std::shared_ptr<SYM> s);
 
     void asm_bin(const std::string& op, std::shared_ptr<SYM> a, std::shared_ptr<SYM> b,

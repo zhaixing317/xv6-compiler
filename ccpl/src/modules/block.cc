@@ -42,46 +42,46 @@ void BlockBuilder::build_basic_blocks()
 
     // 先标记基础块的leader节点
     std::unordered_set<std::shared_ptr<TAC>> leaders;
-    auto current = tac_first;
-    std::shared_ptr<TAC> prev = nullptr;
-    while (current)
+    auto current_tac = tac_first;
+    std::shared_ptr<TAC> previous_tac = nullptr;
+    while (current_tac)
     {
-        if (is_leader(current, prev))
+        if (is_leader(current_tac, previous_tac))
         {
-            leaders.insert(current);
+            leaders.insert(current_tac);
         }
-        prev = current;
-        current = current->next;
+        previous_tac = current_tac;
+        current_tac = current_tac->next;
     }
 
     // 划分基础块
     int block_id = 0;
-    current = tac_first;
+    current_tac = tac_first;
     std::shared_ptr<BasicBlock> current_block = nullptr;
-    prev = nullptr;
+    previous_tac = nullptr;
 
-    while (current)
+    while (current_tac)
     {
-        if (leaders.find(current) != leaders.end())
+        if (leaders.find(current_tac) != leaders.end())
         {
             // 结束上一个基础块（设置end为前一条指令）
-            if (current_block && prev)
+            if (current_block && previous_tac)
             {
-                current_block->end = prev;
+                current_block->end = previous_tac;
             }
 
-            current_block = std::make_shared<BasicBlock>(block_id++, current);
+            current_block = std::make_shared<BasicBlock>(block_id++, current_tac);
             basic_blocks.push_back(current_block);
         }
 
-        prev = current;
-        current = current->next;
+        previous_tac = current_tac;
+        current_tac = current_tac->next;
     }
 
     // 结束最后一个基础块
-    if (current_block && prev)
+    if (current_block && previous_tac)
     {
-        current_block->end = prev;
+        current_block->end = previous_tac;
     }
 }
 
@@ -113,9 +113,9 @@ void BlockBuilder::build_cfg()
     }
 
     // 为每个基础块建立前驱和后继关系
-    for (size_t idx = 0; idx < basic_blocks.size(); ++idx)
+        for (size_t block_index = 0; block_index < basic_blocks.size(); ++block_index)
     {
-        auto block = basic_blocks[idx];
+            auto block = basic_blocks[block_index];
         auto end_instr = block->end;
 
         if (!end_instr)
@@ -148,9 +148,9 @@ void BlockBuilder::build_cfg()
                 }
 
                 // 2. 顺序执行的下一个基础块（fallthrough）
-                if (idx + 1 < basic_blocks.size())
+                    if (block_index + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[idx + 1];
+                        auto next_block = basic_blocks[block_index + 1];
                     block->successors.push_back(next_block);
                     next_block->predecessors.push_back(block);
                 }
@@ -165,9 +165,9 @@ void BlockBuilder::build_cfg()
             case TAC_OP::LABEL:
                 // 如果基础块只有一个LABEL指令，它会顺序执行到下一个块
                 // （这通常不应该发生，但为了健壮性处理）
-                if (block->start == block->end && idx + 1 < basic_blocks.size())
+                    if (block->start == block->end && block_index + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[idx + 1];
+                        auto next_block = basic_blocks[block_index + 1];
                     block->successors.push_back(next_block);
                     next_block->predecessors.push_back(block);
                 }
@@ -175,9 +175,9 @@ void BlockBuilder::build_cfg()
 
             default:
                 // 其他指令：顺序执行到下一个基础块
-                if (idx + 1 < basic_blocks.size())
+                    if (block_index + 1 < basic_blocks.size())
                 {
-                    auto next_block = basic_blocks[idx + 1];
+                        auto next_block = basic_blocks[block_index + 1];
                     // 检查下一个块是否是新函数的开始（避免跨函数连接）
                     if (next_block->start && next_block->start->op == TAC_OP::LABEL)
                     {
@@ -217,11 +217,11 @@ void BlockBuilder::print_basic_blocks(std::ostream& os)
         }
         else
         {
-            for (size_t idx = 0; idx < block->predecessors.size(); ++idx)
+            for (size_t pred_idx = 0; pred_idx < block->predecessors.size(); ++pred_idx)
             {
-                if (idx > 0)
+                if (pred_idx > 0)
                     os << ", ";
-                os << block->predecessors[idx]->id;
+                os << block->predecessors[pred_idx]->id;
             }
         }
         os << std::endl;
@@ -233,24 +233,24 @@ void BlockBuilder::print_basic_blocks(std::ostream& os)
         }
         else
         {
-            for (size_t idx = 0; idx < block->successors.size(); ++idx)
+            for (size_t succ_idx = 0; succ_idx < block->successors.size(); ++succ_idx)
             {
-                if (idx > 0)
+                if (succ_idx > 0)
                     os << ", ";
-                os << block->successors[idx]->id;
+                os << block->successors[succ_idx]->id;
             }
         }
         os << std::endl;
 
         os << "  Instructions:" << std::endl;
-        auto instr = block->start;
-        while (instr)
+        auto instr_ptr = block->start;
+        while (instr_ptr)
         {
-            os << "    " << instr->to_string() << std::endl;
+            os << "    " << instr_ptr->to_string() << std::endl;
 
-            if (instr == block->end)
+            if (instr_ptr == block->end)
                 break;
-            instr = instr->next;
+            instr_ptr = instr_ptr->next;
         }
         os << std::endl;
     }

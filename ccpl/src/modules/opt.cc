@@ -39,21 +39,21 @@ std::shared_ptr<SYM> TACOptimizer::make_const(int value) const
 bool TACOptimizer::constant_folding(std::shared_ptr<TAC> tac)
 {
     bool changed = false;
-    auto current = tac;
+    auto cur_tac = tac;
 
-    while (current != nullptr)
+    while (cur_tac != nullptr)
     {
         // 二元运算
-        if (current->op == TAC_OP::ADD || current->op == TAC_OP::SUB ||
-            current->op == TAC_OP::MUL || current->op == TAC_OP::DIV)
+        if (cur_tac->op == TAC_OP::ADD || cur_tac->op == TAC_OP::SUB ||
+            cur_tac->op == TAC_OP::MUL || cur_tac->op == TAC_OP::DIV)
         {
             int val_b, val_c;
-            if (get_const_value(current->b, val_b) && get_const_value(current->c, val_c))
+            if (get_const_value(cur_tac->b, val_b) && get_const_value(cur_tac->c, val_c))
             {
                 int result = 0;
                 bool valid = true;
 
-                switch (current->op)
+                switch (cur_tac->op)
                 {
                     case TAC_OP::ADD:
                         result = val_b + val_c;
@@ -83,24 +83,24 @@ bool TACOptimizer::constant_folding(std::shared_ptr<TAC> tac)
                 if (valid)
                 {
                     // 转换为赋值指令
-                    current->op = TAC_OP::COPY;
-                    current->b = make_const(result);
-                    current->c = nullptr;
+                    cur_tac->op = TAC_OP::COPY;
+                    cur_tac->b = make_const(result);
+                    cur_tac->c = nullptr;
                     changed = true;
                 }
             }
         }
         // 比较运算
-        else if (current->op == TAC_OP::EQ || current->op == TAC_OP::NE ||
-                 current->op == TAC_OP::LT || current->op == TAC_OP::LE ||
-                 current->op == TAC_OP::GT || current->op == TAC_OP::GE)
+        else if (cur_tac->op == TAC_OP::EQ || cur_tac->op == TAC_OP::NE ||
+                 cur_tac->op == TAC_OP::LT || cur_tac->op == TAC_OP::LE ||
+                 cur_tac->op == TAC_OP::GT || cur_tac->op == TAC_OP::GE)
         {
             int val_b, val_c;
-            if (get_const_value(current->b, val_b) && get_const_value(current->c, val_c))
+            if (get_const_value(cur_tac->b, val_b) && get_const_value(cur_tac->c, val_c))
             {
                 int result = 0;
 
-                switch (current->op)
+                switch (cur_tac->op)
                 {
                     case TAC_OP::EQ:
                         result = (val_b == val_c) ? 1 : 0;
@@ -124,26 +124,26 @@ bool TACOptimizer::constant_folding(std::shared_ptr<TAC> tac)
                         break;
                 }
 
-                current->op = TAC_OP::COPY;
-                current->b = make_const(result);
-                current->c = nullptr;
+                cur_tac->op = TAC_OP::COPY;
+                cur_tac->b = make_const(result);
+                cur_tac->c = nullptr;
                 changed = true;
             }
         }
         // 处理一元运算（NEG）
-        else if (current->op == TAC_OP::NEG)
+        else if (cur_tac->op == TAC_OP::NEG)
         {
             int val_b;
-            if (get_const_value(current->b, val_b))
+            if (get_const_value(cur_tac->b, val_b))
             {
-                current->op = TAC_OP::COPY;
-                current->b = make_const(-val_b);
-                current->c = nullptr;
+                cur_tac->op = TAC_OP::COPY;
+                cur_tac->b = make_const(-val_b);
+                cur_tac->c = nullptr;
                 changed = true;
             }
         }
 
-        current = current->next;
+        cur_tac = cur_tac->next;
     }
 
     return changed;
@@ -154,32 +154,32 @@ bool TACOptimizer::constant_propagation(std::shared_ptr<TAC> tac)
     bool changed = false;
     std::unordered_map<std::shared_ptr<SYM>, int> const_map;
 
-    auto current = tac;
-    while (current != nullptr)
+    auto cur_tac = tac;
+    while (cur_tac != nullptr)
     {
         // 先替换使用处的变量为常量
         // 但是对于指针操作（ADDR, LOAD_PTR, STORE_PTR），不能进行常量传播
-        bool is_pointer_op = (current->op == TAC_OP::ADDR || current->op == TAC_OP::LOAD_PTR ||
-                              current->op == TAC_OP::STORE_PTR);
+        bool is_pointer_op = (cur_tac->op == TAC_OP::ADDR || cur_tac->op == TAC_OP::LOAD_PTR ||
+                      cur_tac->op == TAC_OP::STORE_PTR);
 
         // 替换 b 操作数（但不替换ADDR的操作数）
-        if (current->b && current->b->type == SYM_TYPE::VAR && !is_pointer_op)
+        if (cur_tac->b && cur_tac->b->type == SYM_TYPE::VAR && !is_pointer_op)
         {
-            auto it = const_map.find(current->b);
-            if (it != const_map.end())
+            auto found = const_map.find(cur_tac->b);
+            if (found != const_map.end())
             {
-                current->b = make_const(it->second);
+                cur_tac->b = make_const(found->second);
                 changed = true;
             }
         }
 
         // 替换 c 操作数
-        if (current->c && current->c->type == SYM_TYPE::VAR && !is_pointer_op)
+        if (cur_tac->c && cur_tac->c->type == SYM_TYPE::VAR && !is_pointer_op)
         {
-            auto it = const_map.find(current->c);
-            if (it != const_map.end())
+            auto found = const_map.find(cur_tac->c);
+            if (found != const_map.end())
             {
-                current->c = make_const(it->second);
+                cur_tac->c = make_const(found->second);
                 changed = true;
             }
         }
@@ -187,63 +187,59 @@ bool TACOptimizer::constant_propagation(std::shared_ptr<TAC> tac)
         // 对于 RETURN、OUTPUT、ACTUAL 等指令，替换 a 操作数
         // 注意：出于安全性考虑，我们刻意不对 IFZ 的 a 操作数做常量传播，
         // 因为把循环或分支条件替换为常量会很容易在存在循环时改变语义。
-        if (current->op == TAC_OP::RETURN || current->op == TAC_OP::OUTPUT ||
-            current->op == TAC_OP::ACTUAL)
+        if (cur_tac->op == TAC_OP::RETURN || cur_tac->op == TAC_OP::OUTPUT ||
+            cur_tac->op == TAC_OP::ACTUAL)
         {
-            if (current->a && current->a->type == SYM_TYPE::VAR)
+            if (cur_tac->a && cur_tac->a->type == SYM_TYPE::VAR)
             {
-                auto it = const_map.find(current->a);
-                if (it != const_map.end())
+                auto found = const_map.find(cur_tac->a);
+                if (found != const_map.end())
                 {
-                    current->a = make_const(it->second);
+                    cur_tac->a = make_const(found->second);
                     changed = true;
                 }
             }
         }
 
         // 如果是 COPY CONST，记录左值为常量
-        if (current->op == TAC_OP::COPY && current->a && current->b)
+        if (cur_tac->op == TAC_OP::COPY && cur_tac->a && cur_tac->b)
         {
             int val;
-            if (get_const_value(current->b, val))
+            if (get_const_value(cur_tac->b, val))
             {
-                if (current->a->type == SYM_TYPE::VAR)
+                if (cur_tac->a->type == SYM_TYPE::VAR)
                 {
-                    // Only record constants for temporaries (e.g. @t0). Avoid
-                    // treating user variables (loop counters, inputs) as
-                    // global constants because that can change control-flow
-                    // semantics when loops are present.
-                    if (!current->a->name.empty() && current->a->name[0] == '@')
+                    if (!cur_tac->a->name.empty() && cur_tac->a->name[0] == '@')
                     {
-                        const_map[current->a] = val;
+                        const_map[cur_tac->a] = val;
                     }
                 }
             }
             else
             {
                 // 如果赋值的右值不是常量，移除左值的常量信息
-                const_map.erase(current->a);
+                const_map.erase(cur_tac->a);
             }
         }
         // 如果变量被重新赋值（作为目标），清除其常量信息
-        else if (current->a && (current->op == TAC_OP::ADD || current->op == TAC_OP::SUB ||
-                                current->op == TAC_OP::MUL || current->op == TAC_OP::DIV ||
-                                current->op == TAC_OP::NEG || current->op == TAC_OP::EQ ||
-                                current->op == TAC_OP::NE || current->op == TAC_OP::LT ||
-                                current->op == TAC_OP::LE || current->op == TAC_OP::GT ||
-                                current->op == TAC_OP::GE || current->op == TAC_OP::CALL ||
-                                current->op == TAC_OP::INPUT || current->op == TAC_OP::STORE_PTR ||
-                                current->op == TAC_OP::LOAD_PTR))
+        else if (cur_tac->a && (cur_tac->op == TAC_OP::ADD || cur_tac->op == TAC_OP::SUB ||
+                                cur_tac->op == TAC_OP::MUL || cur_tac->op == TAC_OP::DIV ||
+                                cur_tac->op == TAC_OP::NEG || cur_tac->op == TAC_OP::EQ ||
+                                cur_tac->op == TAC_OP::NE || cur_tac->op == TAC_OP::LT ||
+                                cur_tac->op == TAC_OP::LE || cur_tac->op == TAC_OP::GT ||
+                                cur_tac->op == TAC_OP::GE || cur_tac->op == TAC_OP::CALL ||
+                                cur_tac->op == TAC_OP::INPUT || cur_tac->op == TAC_OP::STORE_PTR ||
+                                cur_tac->op == TAC_OP::LOAD_PTR))
         {
-            const_map.erase(current->a);
+            const_map.erase(cur_tac->a);
         }
         // 对于 STORE_PTR，清除被存储变量的常量信息
-        else if (current->a && current->b && current->op == TAC_OP::ADDR)
+        else if (cur_tac->a && cur_tac->b && cur_tac->op == TAC_OP::ADDR)
         {
-            const_map.erase(current->b);
+            const_map.erase(cur_tac->b);
         }
 
-        current = current->next;
+        cur_tac = cur_tac->next;
     }
 
     return changed;
@@ -256,57 +252,57 @@ bool TACOptimizer::copy_propagation(std::shared_ptr<TAC> tac)
     // 建立变量到变量的映射表
     std::unordered_map<std::shared_ptr<SYM>, std::shared_ptr<SYM>> copy_map;
 
-    auto current = tac;
-    while (current != nullptr)
+    auto cur_tac = tac;
+    while (cur_tac != nullptr)
     {
         // 处理简单的拷贝赋值 a = b（b不是常量）
         // Only record copies when the LHS is a temporary to avoid
         // propagating user-level variable names across control-flow.
-        if (current->op == TAC_OP::COPY && current->a && current->b &&
-            current->b->type == SYM_TYPE::VAR)
+        if (cur_tac->op == TAC_OP::COPY && cur_tac->a && cur_tac->b &&
+            cur_tac->b->type == SYM_TYPE::VAR)
         {
-            if (!current->a->name.empty() && current->a->name[0] == '@')
+            if (!cur_tac->a->name.empty() && cur_tac->a->name[0] == '@')
             {
-                copy_map[current->a] = current->b;
+                copy_map[cur_tac->a] = cur_tac->b;
             }
             else
             {
                 // if LHS is not a temp, ensure it doesn't retain stale mapping
-                copy_map.erase(current->a);
+                copy_map.erase(cur_tac->a);
             }
         }
         // 如果变量被重新赋值，清除其拷贝信息
-        else if (current->a)
+        else if (cur_tac->a)
         {
-            copy_map.erase(current->a);
+            copy_map.erase(cur_tac->a);
         }
 
         // 替换使用处
         // 但是对于指针操作（ADDR, LOAD_PTR, STORE_PTR），不能进行拷贝传播
-        bool is_pointer_op = (current->op == TAC_OP::ADDR || current->op == TAC_OP::LOAD_PTR ||
-                              current->op == TAC_OP::STORE_PTR);
+        bool is_pointer_op = (cur_tac->op == TAC_OP::ADDR || cur_tac->op == TAC_OP::LOAD_PTR ||
+                      cur_tac->op == TAC_OP::STORE_PTR);
 
-        if (current->b && current->b->type == SYM_TYPE::VAR && !is_pointer_op)
+        if (cur_tac->b && cur_tac->b->type == SYM_TYPE::VAR && !is_pointer_op)
         {
-            auto it = copy_map.find(current->b);
-            if (it != copy_map.end())
+            auto found_copy = copy_map.find(cur_tac->b);
+            if (found_copy != copy_map.end())
             {
-                current->b = it->second;
+                cur_tac->b = found_copy->second;
                 changed = true;
             }
         }
 
-        if (current->c && current->c->type == SYM_TYPE::VAR && !is_pointer_op)
+        if (cur_tac->c && cur_tac->c->type == SYM_TYPE::VAR && !is_pointer_op)
         {
-            auto it = copy_map.find(current->c);
-            if (it != copy_map.end())
+            auto found_copy = copy_map.find(cur_tac->c);
+            if (found_copy != copy_map.end())
             {
-                current->c = it->second;
+                cur_tac->c = found_copy->second;
                 changed = true;
             }
         }
 
-        current = current->next;
+        cur_tac = cur_tac->next;
     }
 
     return changed;
@@ -378,53 +374,53 @@ bool TACOptimizer::common_subexpression_elimination(std::shared_ptr<TAC> tac)
         }
     };
 
-    auto current = tac;
-    while (current != nullptr)
+    auto cur_tac = tac;
+    while (cur_tac != nullptr)
     {
         // if this is a binary pure op that we can hash
-        std::string key = key_for(current);
-        if (!key.empty() && current->a && current->b && current->c)
+        std::string key = key_for(cur_tac);
+        if (!key.empty() && cur_tac->a && cur_tac->b && cur_tac->c)
         {
             // don't touch pointer related operations
-            bool is_pointer_op = (current->op == TAC_OP::ADDR || current->op == TAC_OP::LOAD_PTR || current->op == TAC_OP::STORE_PTR);
+            bool is_pointer_op = (cur_tac->op == TAC_OP::ADDR || cur_tac->op == TAC_OP::LOAD_PTR || cur_tac->op == TAC_OP::STORE_PTR);
             if (!is_pointer_op)
             {
-                auto it = expr_map.find(key);
-                if (it != expr_map.end())
+                auto expr_it = expr_map.find(key);
+                if (expr_it != expr_map.end())
                 {
                     // replace this instruction with a copy from previous result
-                    current->op = TAC_OP::COPY;
-                    current->b = it->second;
-                    current->c = nullptr;
+                    cur_tac->op = TAC_OP::COPY;
+                    cur_tac->b = expr_it->second;
+                    cur_tac->c = nullptr;
                     changed = true;
                 }
                 else
                 {
                     // record result symbol for this expression
-                    expr_map[key] = current->a;
+                    expr_map[key] = cur_tac->a;
                 }
             }
         }
 
         // if this instruction assigns to a variable, invalidate any expressions depending on it
-        if (current->a && current->a->type == SYM_TYPE::VAR)
+        if (cur_tac->a && cur_tac->a->type == SYM_TYPE::VAR)
         {
             std::string varid;
             {
-                std::ostringstream oss; oss << "v@" << current->a.get(); varid = oss.str();
+                std::ostringstream tmp_oss; tmp_oss << "v@" << cur_tac->a.get(); varid = tmp_oss.str();
             }
             // remove any expr whose key contains varid
-            for (auto it = expr_map.begin(); it != expr_map.end(); )
+            for (auto expr_it = expr_map.begin(); expr_it != expr_map.end(); )
             {
-                if (it->first.find(varid) != std::string::npos)
+                if (expr_it->first.find(varid) != std::string::npos)
                 {
-                    it = expr_map.erase(it);
+                    expr_it = expr_map.erase(expr_it);
                 }
-                else ++it;
+                else ++expr_it;
             }
         }
 
-        current = current->next;
+        cur_tac = cur_tac->next;
     }
 
     return changed;
@@ -437,61 +433,61 @@ bool TACOptimizer::dead_code_elimination(std::shared_ptr<TAC> tac)
     // 收集所有被使用的变量
     std::unordered_set<std::shared_ptr<SYM>> used_vars;
 
-    auto current = tac;
-    while (current != nullptr)
+    auto cur_tac = tac;
+    while (cur_tac != nullptr)
     {
         // 记录作为操作数使用的变量
-        if (current->b)
+        if (cur_tac->b)
         {
-            used_vars.insert(current->b);
+            used_vars.insert(cur_tac->b);
         }
-        if (current->c)
+        if (cur_tac->c)
         {
-            used_vars.insert(current->c);
+            used_vars.insert(cur_tac->c);
         }
 
         // 特殊指令（如 OUTPUT, RETURN, IFZ）中的目标也被认为是使用
-        if (current->op == TAC_OP::OUTPUT || current->op == TAC_OP::RETURN ||
-            current->op == TAC_OP::IFZ || current->op == TAC_OP::ACTUAL)
+        if (cur_tac->op == TAC_OP::OUTPUT || cur_tac->op == TAC_OP::RETURN ||
+            cur_tac->op == TAC_OP::IFZ || cur_tac->op == TAC_OP::ACTUAL)
         {
-            if (current->a)
+            if (cur_tac->a)
             {
-                used_vars.insert(current->a);
+                used_vars.insert(cur_tac->a);
             }
         }
 
-        current = current->next;
+        cur_tac = cur_tac->next;
     }
 
     // 删除未使用的赋值
-    current = tac;
-    while (current != nullptr)
+    cur_tac = tac;
+    while (cur_tac != nullptr)
     {
-        auto next = current->next;
+        auto next_tac = cur_tac->next;
 
-        if ((current->op == TAC_OP::COPY || current->op == TAC_OP::ADD ||
-             current->op == TAC_OP::SUB || current->op == TAC_OP::MUL ||
-             current->op == TAC_OP::DIV || current->op == TAC_OP::NEG ||
-             current->op == TAC_OP::EQ || current->op == TAC_OP::NE || current->op == TAC_OP::LT ||
-             current->op == TAC_OP::LE || current->op == TAC_OP::GT || current->op == TAC_OP::GE) ||
-            (current->op == TAC_OP::VAR && current->a && current->a->type == SYM_TYPE::VAR))
+        if ((cur_tac->op == TAC_OP::COPY || cur_tac->op == TAC_OP::ADD ||
+             cur_tac->op == TAC_OP::SUB || cur_tac->op == TAC_OP::MUL ||
+             cur_tac->op == TAC_OP::DIV || cur_tac->op == TAC_OP::NEG ||
+             cur_tac->op == TAC_OP::EQ || cur_tac->op == TAC_OP::NE || cur_tac->op == TAC_OP::LT ||
+             cur_tac->op == TAC_OP::LE || cur_tac->op == TAC_OP::GT || cur_tac->op == TAC_OP::GE) ||
+            (cur_tac->op == TAC_OP::VAR && cur_tac->a && cur_tac->a->type == SYM_TYPE::VAR))
         {
-            if (used_vars.find(current->a) == used_vars.end())
+            if (used_vars.find(cur_tac->a) == used_vars.end())
             {
                 // 删除该指令
-                if (current->prev)
+                if (cur_tac->prev)
                 {
-                    current->prev->next = current->next;
+                    cur_tac->prev->next = cur_tac->next;
                 }
-                if (current->next)
+                if (cur_tac->next)
                 {
-                    current->next->prev = current->prev;
+                    cur_tac->next->prev = cur_tac->prev;
                 }
                 changed = true;
             }
         }
 
-        current = next;
+        cur_tac = next_tac;
     }
 
     return changed;
@@ -499,21 +495,21 @@ bool TACOptimizer::dead_code_elimination(std::shared_ptr<TAC> tac)
 
 void TACOptimizer::optimize_block(std::shared_ptr<BasicBlock> block)
 {
-    auto start = block->start;
+    auto start_tac = block->start;
     bool changed = true;
-    int iter_count = 0;
-    const int MAX_ITER = 10; // 最多迭代次数
+    int iteration_count = 0;
+    const int MAX_ITERATIONS = 10; // 最多迭代次数
 
-    while (changed && iter_count < MAX_ITER)
+    while (changed && iteration_count < MAX_ITERATIONS)
     {
         // Keep this loop conservative: avoid aggressive propagation that
         // may incorrectly replace variables which are modified in loops.
         // We run a smaller, safer set of passes here: folding, CSE and DCE.
         changed = false;
-        iter_count++;
+        iteration_count++;
 
         // constant_folding is safe (only folds when both operands are constants)
-        if (constant_folding(start))
+        if (constant_folding(start_tac))
         {
             changed = true;
         }
@@ -522,25 +518,25 @@ void TACOptimizer::optimize_block(std::shared_ptr<BasicBlock> block)
         // propagating into IFZ (see above) to prevent changing loop/branch
         // conditions. This is a safer incremental re-enablement compared to
         // fully global propagation.
-        if (constant_propagation(start))
+        if (constant_propagation(start_tac))
         {
             changed = true;
         }
 
         // copy propagation within block
-        if (copy_propagation(start))
+        if (copy_propagation(start_tac))
         {
             changed = true;
         }
 
         // common subexpression elimination (intra-block, conservative)
-        if (common_subexpression_elimination(start))
+        if (common_subexpression_elimination(start_tac))
         {
             changed = true;
         }
 
         // dead code elimination to remove trivially unused temporaries
-        if (dead_code_elimination(start))
+        if (dead_code_elimination(start_tac))
         {
             changed = true;
         }

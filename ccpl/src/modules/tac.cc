@@ -41,17 +41,17 @@ DATA_TYPE TACGenerator::get_current_type() const
 
 void TACGenerator::complete()
 {
-    std::shared_ptr<TAC> cur = nullptr;
-    std::shared_ptr<TAC> prev = tac_last;
+    std::shared_ptr<TAC> current_tac = nullptr;
+    std::shared_ptr<TAC> previous_tac = tac_last;
 
-    while (prev != nullptr)
+    while (previous_tac != nullptr)
     {
-        prev->next = cur;
-        cur = prev;
-        prev = prev->prev;
+        previous_tac->next = current_tac;
+        current_tac = previous_tac;
+        previous_tac = previous_tac->prev;
     }
 
-    tac_first = cur;
+    tac_first = current_tac;
 }
 
 std::shared_ptr<SYM> TACGenerator::lookup_sym(const std::string& name)
@@ -262,14 +262,14 @@ std::shared_ptr<TAC> TACGenerator::join_tac(std::shared_ptr<TAC> c1, std::shared
         return c1;
 
     // Find the beginning of c2
-    auto t = c2;
-    while (t->prev != nullptr)
+    auto c2_head = c2;
+    while (c2_head->prev != nullptr)
     {
-        t = t->prev;
+        c2_head = c2_head->prev;
     }
 
     // Connect c1 to the beginning of c2
-    t->prev = c1;
+    c2_head->prev = c1;
     return c2;
 }
 
@@ -912,12 +912,12 @@ std::shared_ptr<TAC> TACGenerator::do_continue()
 
 void TACGenerator::print_tac(std::ostream& os)
 {
-    auto cur = tac_first;
+    auto current_tac = tac_first;
 
-    while (cur != nullptr)
+    while (current_tac != nullptr)
     {
-        os << cur->to_string() << std::endl;
-        cur = cur->next;
+        os << current_tac->to_string() << std::endl;
+        current_tac = current_tac->next;
     }
 }
 
