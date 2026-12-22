@@ -171,6 +171,132 @@ static void pass2(void) {
     }
 }
 
+/* ============ 层4：指令编码 ============ */
+
+typedef struct { const char *name; int len; int num; } RegName;
+
+/* 寄存器 ABI 名 → 编号 映射表 */
+static const RegName regs[] = {
+    {"zero", 4, 0}, {"ra", 2, 1}, {"sp", 2, 2}, {"gp", 2, 3}, {"tp", 2, 4},
+    {"t0", 2, 5}, {"t1", 2, 6}, {"t2", 2, 7},
+    {"s0", 2, 8}, {"fp", 2, 8}, {"s1", 2, 9},
+    {"a0", 2, 10}, {"a1", 2, 11}, {"a2", 2, 12}, {"a3", 2, 13}, {"a4", 2, 14},
+    {"a5", 2, 15}, {"a6", 2, 16}, {"a7", 2, 17},
+    {"s2", 2, 18}, {"s3", 2, 19}, {"s4", 2, 20}, {"s5", 2, 21}, {"s6", 2, 22},
+    {"s7", 2, 23}, {"s8", 2, 24}, {"s9", 2, 25}, {"s10", 3, 26}, {"s11", 3, 27},
+    {"t3", 2, 28}, {"t4", 2, 29}, {"t5", 2, 30}, {"t6", 2, 31},
+};
+
+/* 寄存器名 → 编号；x0~x31 直接解析，ABI 名查表，找不到返回 -1 */
+static int reg_num(const char *name, int len) {
+    if (len >= 2 && name[0] == 'x') {
+        int n = 0;
+        for (int i = 1; i < len; i++) {
+            if (name[i] < '0' || name[i] > '9') return -1;
+            n = n * 10 + (name[i] - '0');
+        }
+        if (n <= 31) return n;
+        return -1;
+    }
+    for (int i = 0; i < (int)(sizeof(regs) / sizeof(regs[0])); i++)
+        if (name_eq(name, len, regs[i].name, regs[i].len))
+            return regs[i].num;
+    return -1;
+}
+
+/* R 型指令表：名字 → funct7 + funct3 */
+typedef struct { const char *name; int len; int funct7; int funct3; } RInstr;
+
+static const RInstr rinstrs[] = {
+    {"add", 3, 0x00, 0}, {"sub", 3, 0x20, 0},
+    {"sll", 3, 0x00, 1}, {"slt", 3, 0x00, 2}, {"sltu", 4, 0x00, 3},
+    {"xor", 3, 0x00, 4}, {"srl", 3, 0x00, 5}, {"sra", 3, 0x20, 5},
+    {"or", 2, 0x00, 6}, {"and", 3, 0x00, 7},
+};
+
+/* 查 R 型指令表，找到则把 funct7/funct3 写进 f7、f3 并返回 1，否则返回 0 */
+static int find_rinstr(const char *name, int len, int *f7, int *f3) {
+    for (int i = 0; i < (int)(sizeof(rinstrs) / sizeof(rinstrs[0])); i++)
+        if (name_eq(name, len, rinstrs[i].name, rinstrs[i].len)) {
+            *f7 = rinstrs[i].funct7;
+            *f3 = rinstrs[i].funct3;
+            return 1;
+        }
+    return 0;
+}
+
+/* R 型编码：6 个位域拼成 32 位机器码 */
+static unsigned int encode_r(int funct7, int rs2, int rs1, int funct3, int rd, int opcode) {
+    return ((unsigned int)funct7 << 25) |
+           (rs2 << 20) |
+           (rs1 << 15) |
+           (funct3 << 12) |
+           (rd << 7) |
+           opcode;
+}
+
+/* 第三遍：把 R 型指令编码成机器码（其它型本层先跳过） */
+static void pass3(void) {
+    printf("\n-- pass3: encode R-type --\n");
+    int i = 0;
+    while (i < ntok) {
+        Token *t = &toks[i];
+        int line = t->line;
+
+        if (t->type == T_DIRECT) {                 /* 跳过 directive 行 */
+            while (i < ntok && toks[i].line == line) i++;
+            continue;
+        }
+        if (t->type == T_IDENT && i + 1 < ntok && toks[i + 1].type == T_COLON) {
+            i += 2;                                /* 跳过标签定义 */
+            continue;
+        }
+
+        int start = i;                             /* 收集这一行 token */
+        while (i < ntok && toks[i].line == line) i++;
+        int end = i;
+
+        if (toks[start].type != T_IDENT) {
+            fprintf(stderr, "%d:%d: error: expected instruction\n",
+                    toks[start].line, toks[start].col);
+            continue;
+        }
+
+        int f7, f3;
+        if (find_rinstr(toks[start].start, toks[start].len, &f7, &f3)) {
+            /* R 型：op rd, rs1, rs2 —— 固定 6 个 token */
+            if (end - start != 6) {
+                fprintf(stderr, "%d:%d: error: R-type needs 3 registers\n",
+                        toks[start].line, toks[start].col);
+                continue;
+            }
+            if (toks[start + 2].type != T_COMMA ||
+                toks[start + 4].type != T_COMMA) {
+                fprintf(stderr, "%d:%d: error: expected comma\n",
+                        toks[start].line, toks[start].col);
+                continue;
+            }
+            int rd  = reg_num(toks[start + 1].start, toks[start + 1].len);
+            int rs1 = reg_num(toks[start + 3].start, toks[start + 3].len);
+            int rs2 = reg_num(toks[start + 5].start, toks[start + 5].len);
+            if (rd < 0 || rs1 < 0 || rs2 < 0) {
+                fprintf(stderr, "%d:%d: error: unknown register\n",
+                        toks[start].line, toks[start].col);
+                continue;
+            }
+            unsigned int code = encode_r(f7, rs2, rs1, f3, rd, 0x33);
+            printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
+                   line,
+                   toks[start].len, toks[start].start,
+                   toks[start + 1].len, toks[start + 1].start,
+                   toks[start + 3].len, toks[start + 3].start,
+                   toks[start + 5].len, toks[start + 5].start,
+                   code);
+        }
+        /* 不是 R 型（J/I/S/B/U），本层暂不处理 */
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s <file.s>\n", argv[0]);
@@ -255,6 +381,7 @@ int main(int argc, char **argv) {
     dump_tokens();   /* 先用完 token（打印），再释放 src */
     pass1();         /* 层3 第一遍：地址计数器 + 记符号表 */
     pass2();         /* 层3 第二遍：标签引用换地址 */
+    pass3();         /* 层4：从 token 流编码 R 型指令 */
     free(src);
     return 0;
 }

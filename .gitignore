@@ -6,6 +6,7 @@
 *.out
 *.elf
 *.bin
+*.exe
 *.map
 *.sym
 *.asm
