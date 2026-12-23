@@ -73,6 +73,7 @@ int main(int argc, char **argv) {
     /* 3. 红线 3：每份新源文件开始词法分析前统一清零各表计数；同一文件 pass1→2→3 之间绝不清零 */
     ntok = 0;
     nsym = 0;
+    ncode = 0;   /* 机器码字节数随新文件一并清零（红线 3：同一文件各 pass 之间绝不清零） */
 
     /* 4. 依次执行各 pass；任一阶段报错返回非 0，立刻跳 cleanup，不碰输出文件 */
     if (tokenize(src, n)) goto cleanup;

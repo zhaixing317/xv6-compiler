@@ -1,5 +1,25 @@
-/* 层4：指令编码 —— 寄存器表、指令表、位域拼装、pass3 分派 */
+/* 层4：指令编码 —— 机器码缓冲、寄存器表、指令表、位域拼装、pass3 分派 */
 #include "masm.h"
+
+unsigned char code[MAX_CODE];
+int ncode = 0;
+
+/* 把 32 位机器码 w 按小端（低字节放前面低地址）拆成 4 字节追加到 code[] 尾部。
+ * line/col 传当前指令行首位置，供容量不足时报 文件名:行:列: error。
+ * 先判容量再落笔：成功返回 0 并把 ncode 加 4；剩余空间不足 4 字节时不写任何字节、ncode 不变，返回 1。 */
+int emit_word(unsigned int w, int line, int col) {
+    if (ncode + 4 > MAX_CODE) {
+        fprintf(stderr, "%s:%d:%d: error: machine code buffer overflow (limit %d bytes)\n",
+                src_name, line, col, MAX_CODE);
+        return 1;
+    }
+    code[ncode]     = (unsigned char)(w & 0xFF);          /* 最低 8 位 → 当前最低地址 */
+    code[ncode + 1] = (unsigned char)((w >> 8) & 0xFF);   /* 次低 8 位 */
+    code[ncode + 2] = (unsigned char)((w >> 16) & 0xFF);  /* 次高 8 位 */
+    code[ncode + 3] = (unsigned char)((w >> 24) & 0xFF);  /* 最高 8 位 → 最高地址 */
+    ncode += 4;
+    return 0;
+}
 
 typedef struct { const char *name; int len; int num; } RegName;
 
@@ -326,14 +346,15 @@ int pass3(void) {
                 errors++;
                 continue;
             }
-            unsigned int code = encode_r(f7, rs2, rs1, f3, rd, 0x33);
+            unsigned int word = encode_r(f7, rs2, rs1, f3, rd, 0x33);
+            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
                    line,
                    toks[start].len, toks[start].start,
                    toks[start + 1].len, toks[start + 1].start,
                    toks[start + 3].len, toks[start + 3].start,
                    toks[start + 5].len, toks[start + 5].start,
-                   code);
+                   word);
         } else if (find_iinstr(toks[start].start, toks[start].len, &f3)) {
             /* I 型算术：op rd, rs1, imm —— 固定 6 个 token，末位是立即数 */
             if (end - start != 6) {
@@ -364,14 +385,15 @@ int pass3(void) {
                 continue;
             }
             int imm = parse_imm(toks[start + 5].start, toks[start + 5].len);
-            unsigned int code = encode_i(imm, rs1, f3, rd, 0x13);
+            unsigned int word = encode_i(imm, rs1, f3, rd, 0x13);
+            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
                    line,
                    toks[start].len, toks[start].start,
                    toks[start + 1].len, toks[start + 1].start,
                    toks[start + 3].len, toks[start + 3].start,
                    toks[start + 5].len, toks[start + 5].start,
-                   code);
+                   word);
         } else if (find_shift(toks[start].start, toks[start].len, &f3, &f7)) {
             /* I 型移位：op rd, rs1, shamt —— 6 个 token，末位是移位量 */
             if (end - start != 6) {
@@ -403,14 +425,15 @@ int pass3(void) {
             }
             int shamt = parse_imm(toks[start + 5].start, toks[start + 5].len);
             int imm = (f7 << 5) | (shamt & 0x3F);   /* funct6 左移 6 位（=f7<<5）+ 低 6 位 shamt（RV64 0~63） */
-            unsigned int code = encode_i(imm, rs1, f3, rd, 0x13);
+            unsigned int word = encode_i(imm, rs1, f3, rd, 0x13);
+            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
                    line,
                    toks[start].len, toks[start].start,
                    toks[start + 1].len, toks[start + 1].start,
                    toks[start + 3].len, toks[start + 3].start,
                    toks[start + 5].len, toks[start + 5].start,
-                   code);
+                   word);
         } else {
             /* 加载 或 jalr：op rd, imm(rs1) —— 7 个 token */
             int f3l = 0, is_load = find_load(toks[start].start, toks[start].len, &f3l);
@@ -446,14 +469,15 @@ int pass3(void) {
                 }
                 int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
                 int opcode = jalr ? 0x67 : 0x03;
-                unsigned int code = encode_i(off, rs1, f3l, rd, opcode);
+                unsigned int word = encode_i(off, rs1, f3l, rd, opcode);
+                if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                 printf("line %d: %.*s %.*s, %.*s(%.*s) = 0x%08x\n",
                        line,
                        toks[start].len, toks[start].start,
                        toks[start + 1].len, toks[start + 1].start,
                        toks[start + 3].len, toks[start + 3].start,
                        toks[start + 5].len, toks[start + 5].start,
-                       code);
+                       word);
             } else {
                 /* 存储：op rs2, imm(rs1) —— 7 个 token，首操作数是源寄存器 rs2 */
                 int f3s = 0;
@@ -487,14 +511,15 @@ int pass3(void) {
                         continue;
                     }
                     int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
-                    unsigned int code = encode_s(off, rs2, rs1, f3s, 0x23);
+                    unsigned int word = encode_s(off, rs2, rs1, f3s, 0x23);
+                    if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                     printf("line %d: %.*s %.*s, %.*s(%.*s) = 0x%08x\n",
                            line,
                            toks[start].len, toks[start].start,
                            toks[start + 1].len, toks[start + 1].start,
                            toks[start + 3].len, toks[start + 3].start,
                            toks[start + 5].len, toks[start + 5].start,
-                           code);
+                           word);
                 } else {
                     /* 分支：op rs1, rs2, offset —— 6 个 token，末位是偏移 */
                     int f3b = 0;
@@ -522,16 +547,22 @@ int pass3(void) {
                         }
                         if (toks[start + 5].type == T_NUMBER) {
                             int off = parse_imm(toks[start + 5].start, toks[start + 5].len);
-                            unsigned int code = encode_b(off, rs2, rs1, f3b, 0x63);
+                            unsigned int word = encode_b(off, rs2, rs1, f3b, 0x63);
+                            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
                                    line,
                                    toks[start].len, toks[start].start,
                                    toks[start + 1].len, toks[start + 1].start,
                                    toks[start + 3].len, toks[start + 3].start,
                                    toks[start + 5].len, toks[start + 5].start,
-                                   code);
+                                   word);
+                        } else {
+                            /* 末位是 label（IDENT，pass2 已确认合法引用）：待层6/重定位回填。
+                             * 先写 4 字节 0 占位占住本指令在 code[] 中的槽位，保证后续机器码字节下标与 pass1 地址一致 */
+                            if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
+                                   line, toks[start].len, toks[start].start);
                         }
-                        /* 末位是 label（IDENT）：层6 回填，本层先跳过 */
                     } else if (is_lui(toks[start].start, toks[start].len) ||
                                is_auipc(toks[start].start, toks[start].len)) {
                         /* U 型：op rd, imm —— 4 个 token */
@@ -562,13 +593,14 @@ int pass3(void) {
                         }
                         int imm = parse_imm(toks[start + 3].start, toks[start + 3].len);
                         int opcode = is_lui(toks[start].start, toks[start].len) ? 0x37 : 0x17;
-                        unsigned int code = encode_u(imm, rd, opcode);
+                        unsigned int word = encode_u(imm, rd, opcode);
+                        if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                         printf("line %d: %.*s %.*s, %.*s = 0x%08x\n",
                                line,
                                toks[start].len, toks[start].start,
                                toks[start + 1].len, toks[start + 1].start,
                                toks[start + 3].len, toks[start + 3].start,
-                               code);
+                               word);
                     } else if (is_jal(toks[start].start, toks[start].len)) {
                         /* J 型：jal rd, offset —— 4 个 token */
                         if (end - start != 4) {
@@ -592,15 +624,20 @@ int pass3(void) {
                         }
                         if (toks[start + 3].type == T_NUMBER) {
                             int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
-                            unsigned int code = encode_j(off, rd, 0x6F);
+                            unsigned int word = encode_j(off, rd, 0x6F);
+                            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             printf("line %d: %.*s %.*s, %.*s = 0x%08x\n",
                                    line,
                                    toks[start].len, toks[start].start,
                                    toks[start + 1].len, toks[start + 1].start,
                                    toks[start + 3].len, toks[start + 3].start,
-                                   code);
+                                   word);
+                        } else {
+                            /* 末位是 label（IDENT）：写 4 字节 0 占位对齐地址，待层6/重定位回填 */
+                            if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
+                                   line, toks[start].len, toks[start].start);
                         }
-                        /* 末位是 label（IDENT）：层6 回填，本层先跳过 */
                     } else if (is_ecall(toks[start].start, toks[start].len)) {
                         /* ecall：无操作数，整行只有 1 个 token（助记符本身） */
                         if (end - start != 1) {
@@ -609,9 +646,10 @@ int pass3(void) {
                             errors++;
                             continue;
                         }
-                        unsigned int code = encode_i(0, 0, 0, 0, 0x73);
+                        unsigned int word = encode_i(0, 0, 0, 0, 0x73);
+                        if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                         printf("line %d: %.*s = 0x%08x\n",
-                               line, toks[start].len, toks[start].start, code);
+                               line, toks[start].len, toks[start].start, word);
                     } else {
                         /* 未命中任何指令表（含规格外被砍掉的 mulh/ebreak、拼写错误）：显式报错，不静默跳过 */
                         fprintf(stderr, "%s:%d:%d: error: unknown instruction '%.*s'\n", src_name,

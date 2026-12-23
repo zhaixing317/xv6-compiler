@@ -53,6 +53,12 @@ int name_eq(const char *a, int alen, const char *b, int blen);
 int pass1(void);
 int pass2(void);
 
+/* encode.c：机器码字节缓冲（小端）与统一入库入口 */
+#define MAX_CODE 16384   /* 机器码字节缓冲容量（单位：字节，可容 4096 条 32 位指令） */
+extern unsigned char code[MAX_CODE];   /* 已编码机器码的原始字节序列（供层5写 .text 节） */
+extern int ncode;                      /* 已写入的字节总数：下一字节下标，同时就是下一条机器码的字节偏移 */
+int emit_word(unsigned int w, int line, int col);   /* 把 32 位机器码 w 按小端拆成 4 字节追加进 code[]；0 成功，非 0 容量不足 */
+
 /* encode.c：指令编码与表驱动查询 */
 int pass3(void);
 int reg_num(const char *name, int len);   /* 寄存器名 → 编号（0~31），非法返回 -1（定义在 encode.c） */
