@@ -59,6 +59,22 @@ extern unsigned char code[MAX_CODE];   /* 已编码机器码的原始字节序�
 extern int ncode;                      /* 已写入的字节总数：下一字节下标，同时就是下一条机器码的字节偏移 */
 int emit_word(unsigned int w, int line, int col);   /* 把 32 位机器码 w 按小端拆成 4 字节追加进 code[]；0 成功，非 0 容量不足 */
 
+/* encode.c：重定位项账本（供小块 D 记录与层5写 .rela.text、层6/链接器回填使用；本刀只记账不做回填）
+ * 类型编号取 RISC-V psABI 标准值：B 型条件分支用 R_RISCV_BRANCH(16)，单条 J 型 jal 用 R_RISCV_JAL(17)；
+ * 注：规格 3.3 举例的 R_RISCV_CALL(18) 对应伪指令 call/tail 展开的 auipc+jalr 双指令对，本规格无 call 伪指令，故单条 jal 用 R_RISCV_JAL。 */
+#define R_RISCV_BRANCH 16
+#define R_RISCV_JAL 17
+#define MAX_RELOC (MAX_CODE / 4)   /* 每条重定位项都对应一条占 4 字节的指令，最大条数不超过机器码槽位数 */
+
+typedef struct {
+    int offset;      /* 待回填指令在 code[]（即 .text 节）中的起始字节偏移 */
+    int type;        /* 重定位类型：R_RISCV_BRANCH(16) 或 R_RISCV_JAL(17) */
+    int sym_index;   /* 目标符号在 symtab[] 中的下标（0 ~ nsym-1），外部未定义符号同样按下标索引 */
+} Reloc;
+
+extern Reloc relocs[MAX_RELOC];   /* 重定位账本（定义在 encode.c） */
+extern int nreloc;                /* 已记录的重定位项条数 */
+
 /* encode.c：指令编码与表驱动查询 */
 int pass3(void);
 int reg_num(const char *name, int len);   /* 寄存器名 → 编号（0~31），非法返回 -1（定义在 encode.c） */
@@ -80,7 +96,15 @@ typedef enum {
 
 InstrFmt instr_format(const char *name, int len);
 
-/* elf.c：ELF 输出 */
-void write_ehdr(FILE *f);
+/* elf.c：内存字节缓冲与 ELF 构建（elf.c 只往 ByteBuf 追加字节，不调用任何 FILE/stdio 函数；
+ * 文件打开与写盘 IO 全部收口在 main.c，便于日后把 ELF 构建移植进无 stdio 的 xv6 内核态） */
+typedef struct {
+    unsigned char *data;   /* 目标字节数组起点（由调用方提供内存） */
+    size_t cap;            /* 数组总容量（字节） */
+    size_t len;            /* 已写入字节数（也是下一次追加写入的下标） */
+    int overflow;          /* 粘滞溢出标志：一旦容量不足置 1，后续写入一律丢弃，len 绝不越界 */
+} ByteBuf;
+
+int elf_build_ehdr(ByteBuf *b);   /* 往 b 追加 64 字节 ELF64 头；写满且无溢出返回 0，容量不足置 overflow 并返回 1 */
 
 #endif

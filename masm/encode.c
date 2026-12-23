@@ -3,6 +3,15 @@
 
 unsigned char code[MAX_CODE];
 int ncode = 0;
+Reloc relocs[MAX_RELOC];
+int nreloc = 0;
+
+/* 按名字在符号表中查下标（0 ~ nsym-1），找不到返回 -1；复用 symtab.c 的 name_eq，不重写比较逻辑 */
+static int find_sym_index(const char *name, int len) {
+    for (int i = 0; i < nsym; i++)
+        if (name_eq(symtab[i].name, symtab[i].len, name, len)) return i;
+    return -1;
+}
 
 /* 把 32 位机器码 w 按小端（低字节放前面低地址）拆成 4 字节追加到 code[] 尾部。
  * line/col 传当前指令行首位置，供容量不足时报 文件名:行:列: error。
@@ -143,26 +152,37 @@ static unsigned int encode_j(int offset, int rd, int opcode) {
            opcode;
 }
 
-/* 解析立即数字符串（token 区间）为 int：支持 -十进制、0x十六进制 */
-static int parse_imm(const char *s, int len) {
-    int neg = 0, i = 0;
-    if (s[0] == '-') { neg = 1; i = 1; }
-    int val = 0;
-    if (i + 1 < len && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X')) {
-        i += 2;                              /* 跳过 0x */
-        while (i < len) {
-            char c = s[i];
-            int d;
-            if (c >= '0' && c <= '9') d = c - '0';
-            else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
-            else d = c - 'A' + 10;
-            val = val * 16 + d;
-            i++;
-        }
-    } else {
-        while (i < len) { val = val * 10 + (s[i] - '0'); i++; }
+/* 解析并校验立即数（规格 2.3：先验范围再取位，禁止超范围靠 & 掩码静默截断）。
+ * 十进制（可带负号）按 [min_dec, max_dec] 校验；十六进制（0x，无负号）按无符号位模式 [0, max_hex] 校验。
+ * even_only 非 0 时额外要求为 2 的倍数（B/J 数值偏移）。合法写 *out 返回 0；非法报错并返回 1（由 pass3 计入 errors）。 */
+static int parse_imm(Token *t, int min_dec, int max_dec, int max_hex, int even_only, int *out) {
+    const char *s = t->start;
+    int len = t->len, i = 0, neg = 0, is_hex = 0;
+    long long val = 0;
+
+    if (s[0] == '-') { neg = 1; i = 1; }                              /* 记录前导负号并跳过 '-' */
+    if (i + 1 < len && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X')) is_hex = 1;
+    if (neg && is_hex) {
+        fprintf(stderr, "%s:%d:%d: error: '-' is only allowed for decimal immediates\n", src_name, t->line, t->col);
+        return 1;
     }
-    return neg ? -val : val;
+    if (is_hex) i += 2;                                               /* 跳过 0x / 0X */
+    while (i < len) {
+        char c = s[i++];
+        int d = (c >= '0' && c <= '9') ? (c - '0') : (c >= 'a' && c <= 'f') ? (c - 'a' + 10) : (c - 'A' + 10);
+        val = val * (is_hex ? 16 : 10) + d;
+        if (val > 0x7FFFFFFFLL) break;   /* 防溢出护栏：合法上限最大仅 1048575，超过 2^31-1 立即停算，避免 long long 乘加溢出 UB */
+    }
+    if (neg) val = -val;                                              /* 对正数 long long 取负，无溢出 */
+    int lo = is_hex ? 0 : min_dec;
+    int hi = is_hex ? max_hex : max_dec;
+    if (val < lo || val > hi || (even_only && (val % 2 != 0))) {
+        fprintf(stderr, "%s:%d:%d: error: immediate out of range (allowed %d..%d%s)\n",
+                src_name, t->line, t->col, lo, hi, even_only ? ", even only" : "");
+        return 1;
+    }
+    *out = (int)val;   /* 已通过范围校验，强转 int 必定安全 */
+    return 0;
 }
 
 /* I 型立即数算术指令表：名字 → funct3（opcode 统一 0x13） */
@@ -384,7 +404,8 @@ int pass3(void) {
                 errors++;
                 continue;
             }
-            int imm = parse_imm(toks[start + 5].start, toks[start + 5].len);
+            int imm;
+            if (parse_imm(&toks[start + 5], -2048, 2047, 0xFFF, 0, &imm)) { errors++; continue; }
             unsigned int word = encode_i(imm, rs1, f3, rd, 0x13);
             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
@@ -423,7 +444,8 @@ int pass3(void) {
                 errors++;
                 continue;
             }
-            int shamt = parse_imm(toks[start + 5].start, toks[start + 5].len);
+            int shamt;
+            if (parse_imm(&toks[start + 5], 0, 63, 0x3F, 0, &shamt)) { errors++; continue; }
             int imm = (f7 << 5) | (shamt & 0x3F);   /* funct6 左移 6 位（=f7<<5）+ 低 6 位 shamt（RV64 0~63） */
             unsigned int word = encode_i(imm, rs1, f3, rd, 0x13);
             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
@@ -467,7 +489,8 @@ int pass3(void) {
                     errors++;
                     continue;
                 }
-                int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
+                int off;
+                if (parse_imm(&toks[start + 3], -2048, 2047, 0xFFF, 0, &off)) { errors++; continue; }
                 int opcode = jalr ? 0x67 : 0x03;
                 unsigned int word = encode_i(off, rs1, f3l, rd, opcode);
                 if (emit_word(word, line, toks[start].col)) { errors++; continue; }
@@ -510,7 +533,8 @@ int pass3(void) {
                         errors++;
                         continue;
                     }
-                    int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
+                    int off;
+                    if (parse_imm(&toks[start + 3], -2048, 2047, 0xFFF, 0, &off)) { errors++; continue; }
                     unsigned int word = encode_s(off, rs2, rs1, f3s, 0x23);
                     if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                     printf("line %d: %.*s %.*s, %.*s(%.*s) = 0x%08x\n",
@@ -546,7 +570,8 @@ int pass3(void) {
                             continue;
                         }
                         if (toks[start + 5].type == T_NUMBER) {
-                            int off = parse_imm(toks[start + 5].start, toks[start + 5].len);
+                            int off;
+                            if (parse_imm(&toks[start + 5], -4096, 4094, 4094, 1, &off)) { errors++; continue; }
                             unsigned int word = encode_b(off, rs2, rs1, f3b, 0x63);
                             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             printf("line %d: %.*s %.*s, %.*s, %.*s = 0x%08x\n",
@@ -557,9 +582,19 @@ int pass3(void) {
                                    toks[start + 5].len, toks[start + 5].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT，pass2 已确认合法引用）：待层6/重定位回填。
-                             * 先写 4 字节 0 占位占住本指令在 code[] 中的槽位，保证后续机器码字节下标与 pass1 地址一致 */
+                            /* 末位是 label（IDENT，pass2 已确认合法引用）：记重定位项 + 写 4 字节 0 占位 */
+                            int sym_idx = find_sym_index(toks[start + 5].start, toks[start + 5].len);
+                            if (sym_idx < 0 || nreloc >= MAX_RELOC) {
+                                fprintf(stderr, "%s:%d:%d: error: cannot record branch relocation\n",
+                                        src_name, line, toks[start + 5].col);
+                                errors++; continue;
+                            }
+                            int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
                             if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            relocs[nreloc].offset = slot_off;
+                            relocs[nreloc].type = R_RISCV_BRANCH;
+                            relocs[nreloc].sym_index = sym_idx;
+                            nreloc++;
                             printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
                                    line, toks[start].len, toks[start].start);
                         }
@@ -591,7 +626,8 @@ int pass3(void) {
                             errors++;
                             continue;
                         }
-                        int imm = parse_imm(toks[start + 3].start, toks[start + 3].len);
+                        int imm;
+                        if (parse_imm(&toks[start + 3], 0, 1048575, 0xFFFFF, 0, &imm)) { errors++; continue; }
                         int opcode = is_lui(toks[start].start, toks[start].len) ? 0x37 : 0x17;
                         unsigned int word = encode_u(imm, rd, opcode);
                         if (emit_word(word, line, toks[start].col)) { errors++; continue; }
@@ -623,7 +659,8 @@ int pass3(void) {
                             continue;
                         }
                         if (toks[start + 3].type == T_NUMBER) {
-                            int off = parse_imm(toks[start + 3].start, toks[start + 3].len);
+                            int off;
+                            if (parse_imm(&toks[start + 3], -1048576, 1048574, 1048574, 1, &off)) { errors++; continue; }
                             unsigned int word = encode_j(off, rd, 0x6F);
                             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             printf("line %d: %.*s %.*s, %.*s = 0x%08x\n",
@@ -633,8 +670,19 @@ int pass3(void) {
                                    toks[start + 3].len, toks[start + 3].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT）：写 4 字节 0 占位对齐地址，待层6/重定位回填 */
+                            /* 末位是 label（IDENT）：记重定位项 + 写 4 字节 0 占位 */
+                            int sym_idx = find_sym_index(toks[start + 3].start, toks[start + 3].len);
+                            if (sym_idx < 0 || nreloc >= MAX_RELOC) {
+                                fprintf(stderr, "%s:%d:%d: error: cannot record jal relocation\n",
+                                        src_name, line, toks[start + 3].col);
+                                errors++; continue;
+                            }
+                            int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
                             if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            relocs[nreloc].offset = slot_off;
+                            relocs[nreloc].type = R_RISCV_JAL;
+                            relocs[nreloc].sym_index = sym_idx;
+                            nreloc++;
                             printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
                                    line, toks[start].len, toks[start].start);
                         }

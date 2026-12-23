@@ -5,6 +5,9 @@
 /* 当前输入源文件名（指向 argv[1]，生命周期与 main 相同，供各 pass 报错使用） */
 const char *src_name = NULL;
 
+/* ELF 输出内存缓冲区（静态分配不占调用栈，也避免 xv6 小栈溢出）；每次构建前重新初始化 ByteBuf 视图 */
+static unsigned char obj_img[65536];
+
 /* 从输入路径推导输出 .o 路径（纯内存字符串运算，不碰磁盘）。
  * 跨平台规则：目录分隔符同时认 '/' 和 '\\'；只在最后一个分隔符之后的"文件名部分"找扩展名，
  * 防止把目录名里的点（如 v1.0/test）误当扩展名截断；文件名以点开头的隐藏文件（如 .hidden）
@@ -74,6 +77,7 @@ int main(int argc, char **argv) {
     ntok = 0;
     nsym = 0;
     ncode = 0;   /* 机器码字节数随新文件一并清零（红线 3：同一文件各 pass 之间绝不清零） */
+    nreloc = 0;  /* 重定位账本条数随新文件一并清零 */
 
     /* 4. 依次执行各 pass；任一阶段报错返回非 0，立刻跳 cleanup，不碰输出文件 */
     if (tokenize(src, n)) goto cleanup;
@@ -82,16 +86,27 @@ int main(int argc, char **argv) {
     if (pass2()) goto cleanup;
     if (pass3()) goto cleanup;
 
-    /* 5. 只有所有 pass 全部成功，才创建/覆盖输出 .o 并落盘 */
+    /* 5. 先在内存里完整构建 ELF 字节，确认零溢出后，再打开文件一次性写盘（main 独占所有文件 IO） */
+    ByteBuf img = { obj_img, sizeof(obj_img), 0, 0 };
+    if (elf_build_ehdr(&img) != 0) {
+        fprintf(stderr, "%s: error: ELF image exceeds memory buffer (%lu bytes)\n",
+                out_path, (unsigned long)sizeof(obj_img));
+        goto cleanup;
+    }
+
     out = fopen(out_path, "wb");
     if (!out) { perror(out_path); goto cleanup; }
-    write_ehdr(out);
-    int write_err = ferror(out);            /* 先查流错误标志 */
-    if (fclose(out) != 0) write_err = 1;    /* 再检查 fclose 冲刷缓冲区是否失败 */
-    out = NULL;                             /* fclose 后流已关闭，之后绝不再使用 out */
-    if (write_err) { perror(out_path); goto cleanup; }
+    size_t written = fwrite(img.data, 1, img.len, out);
+    int write_err = (written != img.len) || ferror(out);   /* 实写字节数核对 + 流错误标志 */
+    if (fclose(out) != 0) write_err = 1;                   /* fclose 冲刷失败同样视为写盘失败 */
+    out = NULL;                                            /* fclose 后指针立即置 NULL */
+    if (write_err) {
+        remove(out_path);   /* "wb" 已截断旧文件，写盘失败留下的残缺文件必须删掉，不冒充合法 .o */
+        fprintf(stderr, "%s: error: failed to write output file\n", out_path);
+        goto cleanup;
+    }
 
-    printf("\nwrote %s (ELF header only, 64 bytes)\n", out_path);
+    printf("\nwrote %s (ELF header only, %lu bytes)\n", out_path, (unsigned long)img.len);
     rc = 0;
 
 cleanup:
