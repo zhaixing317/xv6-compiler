@@ -10,6 +10,8 @@
 *.map
 *.sym
 *.asm
+# masm 在 Linux 下的无扩展名可执行产物（锚定路径，避免裸写 masm 忽略同名目录）
+/masm/masm
 
 # xv6-riscv 构建产物
 kernel/kernel
