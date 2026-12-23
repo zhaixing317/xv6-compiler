@@ -53,8 +53,26 @@ int name_eq(const char *a, int alen, const char *b, int blen);
 int pass1(void);
 int pass2(void);
 
-/* encode.c：指令编码 */
+/* encode.c：指令编码与表驱动查询 */
 int pass3(void);
+int reg_num(const char *name, int len);   /* 寄存器名 → 编号（0~31），非法返回 -1（定义在 encode.c） */
+
+/* 指令操作数格式类别：pass2 据此按位置区分寄存器/立即数/标签引用，与 pass3 共用同一套指令表 */
+typedef enum {
+    FMT_UNKNOWN = 0,   /* 非规格内助记符（pass2 不查槽位，交 pass3 报 unknown instruction） */
+    FMT_R,             /* op rd, rs1, rs2 */
+    FMT_I_ARITH,       /* op rd, rs1, imm */
+    FMT_SHIFT,         /* op rd, rs1, shamt */
+    FMT_LOAD,          /* op rd, imm(rs1) */
+    FMT_STORE,         /* op rs2, imm(rs1) */
+    FMT_BRANCH,        /* op rs1, rs2, target（target 为数值偏移或标签引用） */
+    FMT_U,             /* op rd, imm（lui/auipc，imm 仅支持数值） */
+    FMT_JAL,           /* jal rd, target（target 为数值偏移或标签引用） */
+    FMT_JALR,          /* jalr rd, imm(rs1)（imm 仅支持数值） */
+    FMT_ECALL          /* ecall（无操作数） */
+} InstrFmt;
+
+InstrFmt instr_format(const char *name, int len);
 
 /* elf.c：ELF 输出 */
 void write_ehdr(FILE *f);

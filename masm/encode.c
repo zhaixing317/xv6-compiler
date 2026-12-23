@@ -15,16 +15,19 @@ static const RegName regs[] = {
     {"t3", 2, 28}, {"t4", 2, 29}, {"t5", 2, 30}, {"t6", 2, 31},
 };
 
-/* 寄存器名 → 编号；x0~x31 直接解析，ABI 名查表，找不到返回 -1 */
-static int reg_num(const char *name, int len) {
+/* 寄存器名 → 编号；x0~x31（标准无前导零写法）或 ABI 名查表，找不到返回 -1。
+ * 非 static：层3 pass2 校验寄存器位时也调用，保证与编码层用同一张寄存器表。
+ * x 后数字最多两位，限制 len 在 2~3，天然杜绝长数字串累加导致的有符号整数溢出（UB）。 */
+int reg_num(const char *name, int len) {
     if (len >= 2 && name[0] == 'x') {
-        int n = 0;
-        for (int i = 1; i < len; i++) {
-            if (name[i] < '0' || name[i] > '9') return -1;
-            n = n * 10 + (name[i] - '0');
-        }
-        if (n <= 31) return n;
-        return -1;
+        if (len > 3) return -1;                         /* x001 / 超长串一律拒绝，不进数值累加 */
+        if (name[1] < '0' || name[1] > '9') return -1;  /* x 后第二位必须是数字 */
+        if (len == 2)
+            return name[1] - '0';                       /* x0~x9：0~9 必在 0~31 内 */
+        if (name[1] == '0') return -1;                  /* 拒绝 x01 前导零写法 */
+        if (name[2] < '0' || name[2] > '9') return -1;  /* 第三位也必须是数字（拒绝 x1a） */
+        int n = (name[1] - '0') * 10 + (name[2] - '0'); /* n 最大 99，不可能溢出 */
+        return n <= 31 ? n : -1;                        /* 接受 x10~x31，拒绝 x32~x99 */
     }
     for (int i = 0; i < (int)(sizeof(regs) / sizeof(regs[0])); i++)
         if (name_eq(name, len, regs[i].name, regs[i].len))
@@ -250,6 +253,23 @@ static int is_jal(const char *name, int len) { return name_eq(name, len, "jal", 
  * （与 ebreak 的区别仅在 imm=1，本规格不含 ebreak） */
 static int is_ecall(const char *name, int len) { return name_eq(name, len, "ecall", 5); }
 
+/* 助记符 → 操作数格式类别（表驱动复用上方指令表，供层3 pass2 按位置区分操作数角色）。
+ * 注意此处不复制指令名单，只组合调用已有 find 与 is 开头的查表函数：指令表改动时格式归类自动同步。 */
+InstrFmt instr_format(const char *name, int len) {
+    int a = 0, b = 0;   /* 这里只关心"是否命中表"，funct3/funct7 数值由 pass3 编码时自取 */
+    if (find_rinstr(name, len, &a, &b))            return FMT_R;
+    if (find_iinstr(name, len, &a))                return FMT_I_ARITH;
+    if (find_shift(name, len, &a, &b))             return FMT_SHIFT;
+    if (find_load(name, len, &a))                  return FMT_LOAD;
+    if (find_store(name, len, &a))                 return FMT_STORE;
+    if (find_branch(name, len, &a))                return FMT_BRANCH;
+    if (is_lui(name, len) || is_auipc(name, len))  return FMT_U;
+    if (is_jal(name, len))                         return FMT_JAL;
+    if (is_jalr(name, len))                        return FMT_JALR;
+    if (is_ecall(name, len))                       return FMT_ECALL;
+    return FMT_UNKNOWN;
+}
+
 /* 第三遍：按指令类型分派，编码成 32 位机器码 */
 int pass3(void) {
     printf("\n-- pass3: encode instructions --\n");
@@ -263,8 +283,10 @@ int pass3(void) {
             while (i < ntok && toks[i].line == line) i++;
             continue;
         }
-        if (t->type == T_IDENT && i + 1 < ntok && toks[i + 1].type == T_COLON) {
-            i += 2;                                /* 跳过标签定义 */
+        if (t->type == T_IDENT && i + 1 < ntok &&
+            toks[i + 1].type == T_COLON && toks[i + 1].line == line) {
+            /* 跳过标签定义：与 pass1 一致要求冒号与名字同行，并按整行跳过（独占一行由 pass1 保证） */
+            while (i < ntok && toks[i].line == line) i++;
             continue;
         }
 
