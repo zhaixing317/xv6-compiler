@@ -1,6 +1,6 @@
 #!/bin/sh
 # pre-commit：提交前拦截 密钥 / 本地绝对路径 / 个人信息
-# 依据：GitHub管理会话_任务卡 第二、三条
+# 依据：仓库提交前安全自查规则（密钥 / 个人隐私 / 本地绝对路径）
 # 误报可跳过：git commit --no-verify（须确认后使用）
 
 fail=0
@@ -17,23 +17,27 @@ else
   echo "! 未找到 gitleaks，跳过密钥扫描"
 fi
 
-# ---------- 2. 本地绝对路径 / 个人隐私 ----------
+# ---------- 2. 本次暂存新增行：本地绝对路径 / 个人隐私 ----------
 PRIV="$HOME/.git-hooks/privacy-patterns.txt"
 for f in $(git diff --cached --name-only --diff-filter=ACM); do
   [ -f "$f" ] || continue
   case "$f" in
     *.png|*.jpg|*.jpeg|*.gif|*.ico|*.bmp|*.pdf|*.zip|*.7z|*.gz|*.exe|*.dll|*.so|*.a|*.o|*.ko|*.bin|*.img) continue;;
   esac
-  if grep -qE '[A-Za-z]:\\' "$f" 2>/dev/null; then
-    echo "✗ $f 含 Windows 绝对路径（改为相对路径或环境变量）"
+  # 只取本次暂存 diff 中新增的行（跳过 +++ 文件头，去掉行首 +）；
+  # 文件里未改动的历史旧行不参与检查，避免老文件历史内容误伤本次提交。
+  added=$(git diff --cached -U0 --diff-filter=ACM -- "$f" | awk '/^\+\+\+/{next} /^\+/{print substr($0,2)}')
+  [ -n "$added" ] || continue
+  if printf '%s\n' "$added" | grep -qE '[A-Za-z]:\\' 2>/dev/null; then
+    echo "✗ $f 新增行含 Windows 绝对路径（改为相对路径或环境变量）"
     fail=1
   fi
   if [ -f "$PRIV" ]; then
     while IFS= read -r pat; do
       [ -z "$pat" ] && continue
       case "$pat" in \#*) continue;; esac
-      if grep -qE "$pat" "$f" 2>/dev/null; then
-        echo "✗ $f 命中个人隐私规则"
+      if printf '%s\n' "$added" | grep -qE "$pat" 2>/dev/null; then
+        echo "✗ $f 新增行命中个人隐私规则"
         fail=1
       fi
     done < "$PRIV"
