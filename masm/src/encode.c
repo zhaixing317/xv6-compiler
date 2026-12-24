@@ -582,7 +582,9 @@ int pass3(void) {
                                    toks[start + 5].len, toks[start + 5].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT，pass2 已确认合法引用）：记重定位项 + 写 4 字节 0 占位 */
+                            /* 末位是 label（IDENT，pass2 已确认合法引用）：记重定位项 + 写骨架机器码占位。
+                             * 骨架字立即数位为 0，但 opcode(0x63)/funct3/rs1/rs2 正确；链接器按 R_RISCV_BRANCH 覆盖立即数位后仍是合法 B 型指令。
+                             * 本刀不改 relocs 记账规则，也不做本地已定义标签的偏移回填（留 L6-2 处理）。 */
                             int sym_idx = find_sym_index(toks[start + 5].start, toks[start + 5].len);
                             if (sym_idx < 0 || nreloc >= MAX_RELOC) {
                                 fprintf(stderr, "%s:%d:%d: error: cannot record branch relocation\n",
@@ -590,7 +592,8 @@ int pass3(void) {
                                 errors++; continue;
                             }
                             int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
-                            if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            unsigned int word = encode_b(0, rs2, rs1, f3b, 0x63);
+                            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             relocs[nreloc].offset = slot_off;
                             relocs[nreloc].type = R_RISCV_BRANCH;
                             relocs[nreloc].sym_index = sym_idx;
@@ -670,7 +673,9 @@ int pass3(void) {
                                    toks[start + 3].len, toks[start + 3].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT）：记重定位项 + 写 4 字节 0 占位 */
+                            /* 末位是 label（IDENT）：记重定位项 + 写骨架机器码占位。
+                             * 骨架字立即数位为 0，但 opcode(0x6F)/rd 正确；链接器按 R_RISCV_JAL 覆盖立即数位后仍是合法 jal 指令。
+                             * 本刀不改 relocs 记账规则，也不做本地已定义标签的偏移回填（留 L6-2 处理）。 */
                             int sym_idx = find_sym_index(toks[start + 3].start, toks[start + 3].len);
                             if (sym_idx < 0 || nreloc >= MAX_RELOC) {
                                 fprintf(stderr, "%s:%d:%d: error: cannot record jal relocation\n",
@@ -678,7 +683,8 @@ int pass3(void) {
                                 errors++; continue;
                             }
                             int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
-                            if (emit_word(0, line, toks[start].col)) { errors++; continue; }
+                            unsigned int word = encode_j(0, rd, 0x6F);
+                            if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             relocs[nreloc].offset = slot_off;
                             relocs[nreloc].type = R_RISCV_JAL;
                             relocs[nreloc].sym_index = sym_idx;
