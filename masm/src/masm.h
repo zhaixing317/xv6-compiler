@@ -105,7 +105,7 @@ typedef struct {
     int overflow;          /* 粘滞溢出标志：一旦容量不足置 1，后续写入一律丢弃，len 绝不越界 */
 } ByteBuf;
 
-int elf_build_object(ByteBuf *b);   /* 往 b 构建完整 ELF64 .o 镜像（ELF头 + .text(code[]) + .shstrtab + .symtab + .strtab + 节头表）；
+int elf_build_object(ByteBuf *b);   /* 往 b 构建完整 ELF64 .o 镜像（ELF头 + .text(code[]) + .shstrtab + .symtab + .strtab + .rela.text + 节头表）；
                                    * 成功返回 0，容量不足置 overflow 并返回 1 */
 
 #endif
