@@ -4,7 +4,16 @@
 /* ELF 节类型（sh_type）与节标志（sh_flags）标准值 */
 #define SHT_NULL      0u
 #define SHT_PROGBITS  1u
+#define SHT_SYMTAB    2u
 #define SHT_STRTAB    3u
+
+/* 符号表 Elf64_Sym 相关常量与 .text 固定节头下标 */
+#define STB_LOCAL     0u
+#define STB_GLOBAL    1u
+#define STT_NOTYPE    0u
+#define SHN_UNDEF     0u
+#define TEXT_SHNDX    1u
+#define MAX_STRTAB    65536u   /* 内存预拼符号名字符串表的容量上限（字节） */
 #define SHF_ALLOC     0x2ULL
 #define SHF_EXECINSTR 0x4ULL
 
@@ -66,37 +75,107 @@ static void write_ehdr(ByteBuf *b, size_t shoff, unsigned int shnum, unsigned in
     w16(b, shstrndx);              /* e_shstrndx（.shstrtab 在节头表中的下标） */
 }
 
-/* 往 b 写一个 ELF64 节头 Elf64_Shdr（严格 64 字节标准字段顺序；sh_addr/sh_link/sh_info/sh_entsize 本阶段均为 0） */
+/* 往 b 写一个 ELF64 节头 Elf64_Shdr（严格 64 字节标准字段顺序；sh_addr 对 ET_REL 恒为 0 内部写死，其余 9 字段按序传入） */
 static void write_shdr(ByteBuf *b, unsigned int name, unsigned int type,
-                       unsigned long long flags, size_t off, size_t size, unsigned long long align) {
+                       unsigned long long flags, size_t off, size_t size,
+                       unsigned int link, unsigned int info,
+                       unsigned long long align, unsigned long long entsize) {
     w32(b, name);                  /* sh_name      [偏移 0, 4B]：节名在 .shstrtab 里的字节偏移 */
     w32(b, type);                  /* sh_type      [偏移 4, 4B]：节类型 */
     w64(b, flags);                 /* sh_flags     [偏移 8, 8B]：节属性（可分配/可执行等） */
     w64(b, 0);                     /* sh_addr      [偏移 16, 8B]：ET_REL 未链接定位，内存地址为 0 */
     w64(b, off);                   /* sh_offset    [偏移 24, 8B]：节内容在文件里的起始偏移 */
     w64(b, size);                  /* sh_size      [偏移 32, 8B]：节内容字节长度 */
-    w32(b, 0);                     /* sh_link      [偏移 40, 4B]：关联节下标（本阶段无，置 0） */
-    w32(b, 0);                     /* sh_info      [偏移 44, 4B]：附加信息（置 0） */
-    w64(b, align);                 /* sh_addralign [偏移 48, 8B]：内存对齐要求（字节数） */
-    w64(b, 0);                     /* sh_entsize   [偏移 56, 8B]：表项大小（非表类节为 0） */
+    w32(b, link);                  /* sh_link      [偏移 40, 4B]：关联节下标（如 .symtab 指向存符号名的 .strtab） */
+    w32(b, info);                  /* sh_info      [偏移 44, 4B]：附加信息（对 .symtab 为首个非局部符号的下标） */
+    w64(b, align);                 /* sh_addralign [偏移 48, 8B]：对齐要求（字节数） */
+    w64(b, entsize);               /* sh_entsize   [偏移 56, 8B]：固定表项字节大小（非表类节为 0） */
 }
 
-/* 构建完整 ELF64 .o 镜像到 b：ELF头(64B) + .text(code[0..ncode-1]) + .shstrtab(17B) + 对齐填充 + 节头表(3项×64B) */
+/* 单个真实符号预计算好的档案字段（先在内存备好，再按局部在前、全局在后顺序写入 ByteBuf） */
+typedef struct {
+    unsigned int name_off;          /* st_name：名字在 .strtab 里的起始字节偏移 */
+    unsigned char info;             /* st_info：(bind << 4) | type */
+    unsigned short shndx;           /* st_shndx：所属节头下标（未定义外部符号为 SHN_UNDEF=0） */
+    unsigned long long value;       /* st_value：已定义时为 .text 内字节偏移，未定义时为 0 */
+} PreparedSym;
+
+/* 静态分配不占栈（照顾 xv6 小内核栈）；每次 elf_build_object 调用均在有效下标内重写，不依赖上次残留 */
+static unsigned char strtab_img[MAX_STRTAB];
+static PreparedSym prep_syms[MAX_SYMS];
+
+/* 往 b 写一个 ELF64 符号项 Elf64_Sym（严格 24 字节标准字段顺序：4+1+1+2+8+8） */
+static void write_sym_entry(ByteBuf *b, const PreparedSym *s) {
+    w32(b, s->name_off);               /* st_name  [偏移 0, 4B]：名字在 .strtab 里的起始字节偏移 */
+    bb_putc(b, s->info);               /* st_info  [偏移 4, 1B]：高 4 位绑定 bind，低 4 位类型 type */
+    bb_putc(b, 0);                     /* st_other [偏移 5, 1B]：符号可见性等扩展属性，默认 0 */
+    w16(b, s->shndx);                  /* st_shndx [偏移 6, 2B]：所在节头下标（未定义必须 SHN_UNDEF=0） */
+    w64(b, s->value);                  /* st_value [偏移 8, 8B]：ET_REL 中为节内字节偏移（即 Sym.addr） */
+    w64(b, 0);                         /* st_size  [偏移 16, 8B]：汇编标签无对象大小概念，写 0 */
+}
+
+/* 构建完整 ELF64 .o 镜像到 b（L5-2b：把 symtab[] 真实符号按“局部在前、全局在后”写入 .symtab 与 .strtab） */
 int elf_build_object(ByteBuf *b) {
-    /* 布局：偏移 0 是空字符 0x00，偏移 1 是 ".text\0"（6B），偏移 7 是 ".shstrtab\0"（10B）；末尾 '\0' 交给 C 编译器自动补，故总长恰为 17 */
-    static const unsigned char shstrtab[] = "\0.text\0.shstrtab";
-    const size_t off_text = 64;                                        /* ELF 头固定 64 字节，满足 .text 的 4 字节对齐 */
-    const size_t off_shstr = off_text + (size_t)ncode;                 /* .shstrtab 紧跟 .text，1 字节对齐无需额外补零 */
-    const size_t off_shdr = (off_shstr + sizeof(shstrtab) + 7) & ~(size_t)7;  /* 节头表含 8 字节字段，起始位置按 8 字节对齐向上取整 */
+    /* shstrtab 下标即 sh_name：0 空字符；1 起 ".text\0"(6B)；7 起 ".shstrtab\0"(10B)；17 起 ".symtab\0"(8B)；25 起 ".strtab" */
+    static const unsigned char shstrtab[] = "\0.text\0.shstrtab\0.symtab\0.strtab";
+    static const unsigned char null_sym[24] = { 0 };    /* 第 0 项保留空符号（STN_UNDEF）：24 字节全 0 */
 
-    write_ehdr(b, off_shdr, 3, 2);                                     /* 3 个节头项：0=NULL、1=.text、2=.shstrtab */
-    bb_write(b, code, (size_t)ncode);                                  /* 1. 写 .text 真实机器码字节 */
-    bb_write(b, shstrtab, sizeof(shstrtab));                           /* 2. 写节名字符串表 */
-    bb_pad_align(b, 8);                                                /* 3. 补齐 0 字节对齐到节头表起点 off_shdr */
+    /* 第一步：在内存里预拼 .strtab 并预排真实符号顺序（strtab 首字节必须是空字符 0，供无名/NULL 符号索引） */
+    size_t str_len = 1;
+    strtab_img[0] = 0;
+    int nprep = 0;
+    int nlocal = 0;
+    for (int pass_g = 0; pass_g <= 1; pass_g++) {       /* pass_g=0 轮只收局部符号，pass_g=1 轮只收全局符号 */
+        for (int i = 0; i < nsym; i++) {
+            Sym *s = &symtab[i];
+            if (s->global != pass_g) continue;
 
-    write_shdr(b, 0, SHT_NULL, 0, 0, 0, 0);                            /* 节头 [0]：SHT_NULL 保留全空（ELF 规范要求） */
-    write_shdr(b, 1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, off_text, (size_t)ncode, 4);   /* 节头 [1]：.text */
-    write_shdr(b, 7, SHT_STRTAB, 0, off_shstr, sizeof(shstrtab), 1);                         /* 节头 [2]：.shstrtab */
+            if (str_len + (size_t)s->len + 1 > MAX_STRTAB) {  /* 先判后写护栏：防名字串表撑爆 strtab_img */
+                b->overflow = 1;
+                return 1;
+            }
+            prep_syms[nprep].name_off = (unsigned int)str_len;
+            for (int k = 0; k < s->len; k++) {        /* 按 s->len 逐字节拷贝：s->name 后面紧跟的可能是 ':' 而非结束符 0 */
+                strtab_img[str_len++] = (unsigned char)s->name[k];
+            }
+            strtab_img[str_len++] = 0;                /* 每个符号名末尾补一个结束符 0 */
+
+            prep_syms[nprep].info = (unsigned char)(((s->global ? STB_GLOBAL : STB_LOCAL) << 4) | STT_NOTYPE);
+            if (s->addr >= 0) {                       /* 已在本文件定义：位于下标 1 的 .text 节，值为节内偏移 */
+                prep_syms[nprep].shndx = (unsigned short)TEXT_SHNDX;
+                prep_syms[nprep].value = (unsigned long long)s->addr;
+            } else {                                  /* 未定义外部符号（addr==-1）：shndx 写 SHN_UNDEF(0)，绝不能写 -1 */
+                prep_syms[nprep].shndx = (unsigned short)SHN_UNDEF;
+                prep_syms[nprep].value = 0;
+            }
+            nprep++;
+        }
+        if (pass_g == 0) nlocal = nprep;              /* 局部轮结束时 nprep 即局部符号总数（不含第 0 项 NULL） */
+    }
+
+    /* 第二步：所有长度已知，计算各节在文件中的精确偏移（符号项总数 = 1 项 NULL + nprep 项真实符号） */
+    const size_t sym_bytes = (size_t)(nprep + 1) * 24;
+    const size_t off_text  = 64;
+    const size_t off_shstr = off_text + (size_t)ncode;
+    const size_t off_str   = off_shstr + sizeof(shstrtab);
+    const size_t off_sym   = (off_str + str_len + 7) & ~(size_t)7;   /* .symtab 含 8B 字段，8 字节对齐 */
+    const size_t off_shdr  = off_sym + sym_bytes;                    /* 24 的倍数必为 8 的倍数，写完天然 8 对齐 */
+
+    /* 第三步：严格按顺序流入 ByteBuf（统一走 bb_putc 溢出口，零 stdio） */
+    write_ehdr(b, off_shdr, 5, 2);
+    bb_write(b, code, (size_t)ncode);                                  /* [1] .text */
+    bb_write(b, shstrtab, sizeof(shstrtab));                           /* [2] .shstrtab */
+    bb_write(b, strtab_img, str_len);                                  /* [4] .strtab 真实符号名字串 */
+    bb_pad_align(b, 8);                                                /* 补齐 0 字节到 off_sym */
+    bb_write(b, null_sym, sizeof(null_sym));                           /* [3] .symtab 第 0 项 NULL */
+    for (int k = 0; k < nprep; k++) write_sym_entry(b, &prep_syms[k]); /* 随后依次写真实符号项 */
+
+    write_shdr(b, 0,  SHT_NULL,     0,                        0,      0,         0,                          0, 0, 0);  /* [0] NULL */
+    write_shdr(b, 1,  SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, off_text, (size_t)ncode, 0, 0,                 4, 0);  /* [1] .text */
+    write_shdr(b, 7,  SHT_STRTAB,   0,                        off_shstr, sizeof(shstrtab), 0, 0,              1, 0);  /* [2] .shstrtab */
+    /* .symtab：link=4 指向 .strtab；info=nlocal+1（跳过第 0 项 NULL 和全部 nlocal 个局部项，指向第一个全局项）；entsize=24 */
+    write_shdr(b, 17, SHT_SYMTAB,   0,                        off_sym, sym_bytes, 4, (unsigned int)(nlocal + 1), 8, 24); /* [3] .symtab */
+    write_shdr(b, 25, SHT_STRTAB,   0,                        off_str, str_len,   0, 0,                       1, 0);  /* [4] .strtab */
 
     return b->overflow ? 1 : 0;
 }
