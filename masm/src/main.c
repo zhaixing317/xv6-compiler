@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
 
     /* 5. 先在内存里完整构建 ELF 字节，确认零溢出后，再打开文件一次性写盘（main 独占所有文件 IO） */
     ByteBuf img = { obj_img, sizeof(obj_img), 0, 0 };
-    if (elf_build_ehdr(&img) != 0) {
+    if (elf_build_object(&img) != 0) {
         fprintf(stderr, "%s: error: ELF image exceeds memory buffer (%lu bytes)\n",
                 out_path, (unsigned long)sizeof(obj_img));
         goto cleanup;
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
 
-    printf("\nwrote %s (ELF header only, %lu bytes)\n", out_path, (unsigned long)img.len);
+    printf("\nwrote %s (.text=%d bytes, total=%lu bytes)\n", out_path, ncode, (unsigned long)img.len);
     rc = 0;
 
 cleanup:
