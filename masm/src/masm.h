@@ -59,7 +59,7 @@ extern unsigned char code[MAX_CODE];   /* 已编码机器码的原始字节序�
 extern int ncode;                      /* 已写入的字节总数：下一字节下标，同时就是下一条机器码的字节偏移 */
 int emit_word(unsigned int w, int line, int col);   /* 把 32 位机器码 w 按小端拆成 4 字节追加进 code[]；0 成功，非 0 容量不足 */
 
-/* encode.c：重定位项账本（供小块 D 记录与层5写 .rela.text、层6/链接器回填使用；本刀只记账不做回填）
+/* encode.c：重定位项账本（供 pass3 记录与层5写 .rela.text；本地已定义标签由 pass3 回填 .text 并保留工单，外部未定义标签由链接器按工单回填）
  * 类型编号取 RISC-V psABI 标准值：B 型条件分支用 R_RISCV_BRANCH(16)，单条 J 型 jal 用 R_RISCV_JAL(17)；
  * 注：规格 3.3 举例的 R_RISCV_CALL(18) 对应伪指令 call/tail 展开的 auipc+jalr 双指令对，本规格无 call 伪指令，故单条 jal 用 R_RISCV_JAL。 */
 #define R_RISCV_BRANCH 16

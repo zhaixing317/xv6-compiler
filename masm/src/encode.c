@@ -582,9 +582,11 @@ int pass3(void) {
                                    toks[start + 5].len, toks[start + 5].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT，pass2 已确认合法引用）：记重定位项 + 写骨架机器码占位。
-                             * 骨架字立即数位为 0，但 opcode(0x63)/funct3/rs1/rs2 正确；链接器按 R_RISCV_BRANCH 覆盖立即数位后仍是合法 B 型指令。
-                             * 本刀不改 relocs 记账规则，也不做本地已定义标签的偏移回填（留 L6-2 处理）。 */
+                            /* 末位是 label（IDENT，pass2 已确认合法引用）。层6 L6-2 分两类处理：
+                             * 1) 本文件已定义标签（symtab[sym_idx].addr >= 0，含 .globl 但定义在本文件的符号）：
+                             *    当场算节内相对字节偏移 off = addr - slot_off 填进机器码，范围须在 [-4096, 4094]；
+                             * 2) 外部未定义标签（addr == -1）：偏移本文件算不出，off 留 0 写骨架字，交链接器算。
+                             * 两类都各记 1 张 relocs 工单（对齐 GNU as 行为）：链接器按 S+A-P 覆盖立即数位，会重算本地偏移。 */
                             int sym_idx = find_sym_index(toks[start + 5].start, toks[start + 5].len);
                             if (sym_idx < 0 || nreloc >= MAX_RELOC) {
                                 fprintf(stderr, "%s:%d:%d: error: cannot record branch relocation\n",
@@ -592,14 +594,29 @@ int pass3(void) {
                                 errors++; continue;
                             }
                             int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
-                            unsigned int word = encode_b(0, rs2, rs1, f3b, 0x63);
+                            int off = 0;            /* 立即数位偏移：外部 UND 保持 0；本地已定义改为目标地址减当前偏移 */
+                            if (symtab[sym_idx].addr >= 0) {
+                                off = symtab[sym_idx].addr - slot_off;   /* 两者均在 [0, MAX_CODE] 内，差值不溢出 */
+                                /* addr 与 slot_off 均为 4 的倍数，off 必为 4 的倍数，天然满足 2 字节对齐 */
+                                if (off < -4096 || off > 4094) {
+                                    fprintf(stderr, "%s:%d:%d: error: branch label offset %d out of range (-4096..4094)\n",
+                                            src_name, line, toks[start + 5].col, off);
+                                    errors++; continue;   /* 出错指令不占 code 槽位、不记工单；pass3 返回非 0，main 拦截不写 .o */
+                                }
+                            }
+                            unsigned int word = encode_b(off, rs2, rs1, f3b, 0x63);
                             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             relocs[nreloc].offset = slot_off;
                             relocs[nreloc].type = R_RISCV_BRANCH;
                             relocs[nreloc].sym_index = sym_idx;
                             nreloc++;
-                            printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
-                                   line, toks[start].len, toks[start].start);
+                            if (symtab[sym_idx].addr >= 0) {
+                                printf("line %d: %.*s label target -> local offset %d filled (reloc kept)\n",
+                                       line, toks[start].len, toks[start].start, off);
+                            } else {
+                                printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
+                                       line, toks[start].len, toks[start].start);
+                            }
                         }
                     } else if (is_lui(toks[start].start, toks[start].len) ||
                                is_auipc(toks[start].start, toks[start].len)) {
@@ -673,9 +690,8 @@ int pass3(void) {
                                    toks[start + 3].len, toks[start + 3].start,
                                    word);
                         } else {
-                            /* 末位是 label（IDENT）：记重定位项 + 写骨架机器码占位。
-                             * 骨架字立即数位为 0，但 opcode(0x6F)/rd 正确；链接器按 R_RISCV_JAL 覆盖立即数位后仍是合法 jal 指令。
-                             * 本刀不改 relocs 记账规则，也不做本地已定义标签的偏移回填（留 L6-2 处理）。 */
+                            /* 末位是 label（IDENT）：与 B 型同一分工——本文件已定义标签当场算 off=addr-slot_off 回填
+                             * （范围 [-1048576, 1048574]），外部 UND 标签 off=0 写骨架字；两类均保留 relocs 工单交 ld 重算覆盖。 */
                             int sym_idx = find_sym_index(toks[start + 3].start, toks[start + 3].len);
                             if (sym_idx < 0 || nreloc >= MAX_RELOC) {
                                 fprintf(stderr, "%s:%d:%d: error: cannot record jal relocation\n",
@@ -683,14 +699,28 @@ int pass3(void) {
                                 errors++; continue;
                             }
                             int slot_off = ncode;   /* 本指令起始偏移：必须在 emit_word 使 ncode+=4 之前取 */
-                            unsigned int word = encode_j(0, rd, 0x6F);
+                            int off = 0;
+                            if (symtab[sym_idx].addr >= 0) {
+                                off = symtab[sym_idx].addr - slot_off;
+                                if (off < -1048576 || off > 1048574) {
+                                    fprintf(stderr, "%s:%d:%d: error: jal label offset %d out of range (-1048576..1048574)\n",
+                                            src_name, line, toks[start + 3].col, off);
+                                    errors++; continue;
+                                }
+                            }
+                            unsigned int word = encode_j(off, rd, 0x6F);
                             if (emit_word(word, line, toks[start].col)) { errors++; continue; }
                             relocs[nreloc].offset = slot_off;
                             relocs[nreloc].type = R_RISCV_JAL;
                             relocs[nreloc].sym_index = sym_idx;
                             nreloc++;
-                            printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
-                                   line, toks[start].len, toks[start].start);
+                            if (symtab[sym_idx].addr >= 0) {
+                                printf("line %d: %.*s label target -> local offset %d filled (reloc kept)\n",
+                                       line, toks[start].len, toks[start].start, off);
+                            } else {
+                                printf("line %d: %.*s label target -> reserved 4-byte slot (pending fill)\n",
+                                       line, toks[start].len, toks[start].start);
+                            }
                         }
                     } else if (is_ecall(toks[start].start, toks[start].len)) {
                         /* ecall：无操作数，整行只有 1 个 token（助记符本身） */
