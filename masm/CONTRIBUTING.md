@@ -84,10 +84,10 @@
 - 错误处理：各 pass 与 ELF 构建函数出错返回非 0，`main` 任一阶段非 0 即走统一清理并以退出码 1 结束，**绝不创建或截断目标 `.o`**（保留已有同名合法 `.o` 不被失败覆盖）。源码内容错误格式为 `文件名:行:列: error: 原因`（行列取对应 token）；系统/内存错误给操作名与真实原因或错误码，不编造行列。
 - 换行风格：`encode.c` 当前为 CRLF，`masm.h` 为 LF；修改时保留原文件换行符，不做无意义的全文件换行翻转。
 
-## 7. 平台边界与 xv6 移植前提（实事求是）
+## 7. 平台边界与 xv6 移植前提（基于源码核实的真实现状）
 
-- 当前 `elf.c` 是纯内存 `ByteBuf` 构建、零文件 IO 依赖；但 `encode.c`/`symtab.c`/`lexer.c`/`main.c` 仍含较多 `printf/fprintf`（调试输出与错误打印）、`main.c` 含 `malloc` 与 stdio 文件 IO。
-- **目标 MIT xv6 用户态与 Linux/Windows 宿主不同**：没有标准 `malloc/free`、`fprintf`、`errno/strerror`，自带精简 `printf` 通常不支持 `%.*s` 精度和 `0x%08x` 宽度补零。未来把 `masm` 本体移植进 xv6 用户态时，必须先建设薄平台适配层统一收敛**内存分配、格式化输出、文件 IO 与错误码**三类依赖，不能假设“只改一处文件 IO 就能跑”。宿主阶段的调试输出也应在开发时预留清晰的归拢边界。
+- 当前 `elf.c` 是纯内存 `ByteBuf` 构建、零文件 IO 依赖；`main.c` 独占全部 stdio 文件 IO（`fopen/fread/fwrite/fseek/ftell/fclose/remove`）与 7 处 `perror`，另有 2 处 `malloc` 与 2 处 `free`；`encode.c/symtab.c/lexer.c` 的 `printf/fprintf` 仅用于调试日志与报错输出。核心四文件 `lexer/symtab/encode/elf.c` 已在 xv6 交叉编译参数（`-march=rv64gc -ffreestanding -nostdlib -mcmodel=medany -Wall -Werror`）下实测零修改零警告编译并链接通过。
+- **已核实的事实**：xv6 用户库自带 `malloc/free` 及 `memcpy/memset/strlen/strcmp` 等函数，且有 `fprintf(int fd, ...)` 与 `printf(...)`（首参是整数文件描述符而非 `FILE*`，无 `stderr` 宏，用文件描述符 `2`）。但 `user/printf.c` 只支持 `%d/%ld/%lld/%u/%lu/%llu/%x/%lx/%llx/%p/%c/%s/%%`，**不支持 `%.*s` 与宽度/补零**（遇到未知序列不消费参数，导致后续参数错位），且 `user.h` 带标准 `format(printf)` 属性使 GCC `-Wformat` 不报警，必须靠源码核查或运行测试查格式符。交叉编译器不提供 `<stdio.h>` 和 `<stdlib.h>`（`<stddef.h>` 可用），也没有 `FILE*` 流、`perror`、`errno/strerror`。移植进 xv6 时必须用条件宏隔离宿主头文件与 `user/user.h`（不可同时包含），补齐字符分类内联函数，并用 `open/read/write/close` 实现文件读写薄适配层。
 
 ## 8. 构建、测试与工具陷阱
 
