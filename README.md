@@ -2,7 +2,7 @@
 
 本科毕设项目：面向 xv6-riscv 的轻量级安全编译工具链。
 
-> **当前状态**：汇编器 `masm` 已完成规格内 46 条 RV64 指令的汇编与完整 ELF64 目标文件（`ET_REL` `.o`）输出，支持本地标签偏移回填、外部符号重定位与 `.rela.text` 输出。已实测验证：由 `masm` 产出的 `.o` 经 GNU `ld` 链接为 `ET_EXEC` 后，可在 MIT `xv6-riscv`（QEMU）中加载运行并通过系统调用输出结果（第 1 周最小验收事件 A）。C 子集编译器 `mcc`、内核内存管理扩充、动态链接与 RELRO 安全机制尚未实现。
+> **当前状态**：汇编器 `masm` 已完成规格内 46 条 RV64 指令的汇编与完整 ELF64 目标文件（`ET_REL` `.o`）输出，支持本地标签偏移回填、外部符号重定位与 `.rela.text` 输出。已实测验证：由 `masm` 产出的 `.o` 经 GNU `ld` 链接为 `ET_EXEC` 后，可在 MIT `xv6-riscv`（QEMU）中加载运行并通过系统调用输出结果（第 1 周最小验收事件 A）。此外 `masm` 本体已完成平台适配并集成进 xv6 副本构建：可在 QEMU 的 xv6 shell 内原生汇编全部 7 个正例，产出的 `.o` 与宿主 Linux 版产物 7/7 逐字节一致（SHA256 完全相同）。C 子集编译器 `mcc`、内核内存管理扩充、动态链接与 RELRO 安全机制尚未实现。
 
 ## 项目目标与安全范围
 
@@ -29,6 +29,7 @@
   - 外部未定义 `.globl` 符号：机器码槽位写入立即数字段为 0 的合法骨架指令字，留待链接器回填，并记录重定位工单。
   - 重定位类型使用 `R_RISCV_BRANCH (16)` 与 `R_RISCV_JAL (17)`，`r_addend = 0`。
 - **ELF64 输出**：在内存 `ByteBuf` 中构建 `ET_REL` 目标文件（`e_phnum = 0`，不含程序头），包含 ELF 头、`.text`、`.symtab`、`.strtab`、`.rela.text`、`.shstrtab` 与节头表；`.symtab` 含 NULL 符号、局部在前全局在后，外部未定义符号为 `SHN_UNDEF`。
+- **跨平台运行（宿主 + xv6 用户态）**：通过 `-DMASM_XV6` 宏隔离头文件与文件 IO（`io_read_all`/`io_write_all`/`io_perror` 薄封装），调试格式符全部符合 xv6 `printf.c` 白名单（`slice_cstr`/`hex8_str` 8 槽轮转）；既可在 Windows/Linux 宿主编译，也可在 xv6 用户态原生编译链接并运行。
 - **错误处理与输出约定**：词法、各 pass、ELF 构建或写盘任一阶段失败均以非 0 退出码结束且不写出残缺目标文件；输出 `.o` 路径由输入 `.s` 路径推导（替换扩展名为 `.o`）；源码错误统一带 `文件:行:列`。
 
 `masm` **当前不支持**：伪指令（`li`/`ret`/`mv`/`call`/`la` 等）、数据段 directive（`.data`/`.string`/`.byte` 等，遇到显式报错）。调用方需直接写标准指令（字符串等可先用 `addi`+`sb` 在栈上构造）。
@@ -37,7 +38,6 @@
 
 - 数据段 directive 扩展（是否补、何时补需先定规格再改代码）
 - C 子集编译器 `mcc`（以旧 `ccpl` 为基础的改造方向，目标是在 xv6 内构建运行）与 `mcc → masm → xv6` 串联
-- `masm` 本体在 xv6 内运行（`UPROGS` 集成与 QEMU 实跑）：头文件与文件 IO 平台适配层（支持 `-DMASM_XV6` 交叉编译链接）、格式输出适配（`slice_cstr`/`hex8_str` 替换 `%.*s`/宽度修饰/`%08x`）均已完成改码与交叉链接实测；尚待 `UPROGS` 集成、QEMU 实跑验证与产物对拍
 - 内核内存管理扩充（`exec` 增强、`mmap`、COW 等）、musl 移植与动态链接器集成
 - 动态链接后的 GOT 只读保护（RELRO）及后期测试验证、静动态链接量化对比
 
@@ -48,6 +48,8 @@
 ├── masm/
 │   ├── Makefile
 │   ├── CONTRIBUTING.md   masm 规格摘要、编码与重定位规则、工程与测试规范
+│   ├── tools/
+│   │   └── extract_xv6_fs.py  离线从 xv6 fs.img 提取指定文件（跨平台对拍工具，纯 Python 标准库）
 │   ├── src/
 │   │   ├── masm.h        公共类型与跨模块接口
 │   │   ├── main.c        入口、文件 IO、输出命名与总控流程
@@ -84,7 +86,7 @@ make -B CFLAGS='-Wall -Wextra -Werror' masm
 说明：
 
 - 已验证环境包括 Windows MinGW-w64 以及 Ubuntu 24.04（`gcc 13.3.0`，`-Wall -Wextra -Werror` 零警告编译通过）。交叉链接与反汇编核对使用 RISC-V GNU 工具链（`riscv64-unknown-elf-as/ld/readelf/objdump`，binutils 2.42）。
-- **`masm` 的 xv6 交叉编译（当前已完成编译+链接，尚未 QEMU 实跑）**：`masm.h` 与 `main.c` 提供 `MASM_XV6` 条件分支；按 xv6 官方 `CFLAGS` 额外加 `-DMASM_XV6 -I<xv6源码根目录>` 编译 5 个 `.c`，再用官方 `user/user.ld` 链接全部目标文件与 `ULIB`（`ulib.o usys.o printf.o umalloc.o`）即可得到 xv6 用户态 `_masm`。格式化输出里的 `%.*s`/`%-宽度`/`%08x` 已在 B2 全部替换为 xv6 `printf.c` 支持的 `%s` + `slice_cstr`/`hex8_str`（`hex8_str` 保留 8 位补零）；QEMU 实跑验证留 B3 进行。
+- **`masm` 在 xv6 内的构建与原生运行（B1–B4 已全部实测通过）**：`masm.h` 与 `main.c` 提供 `MASM_XV6` 条件分支；在 xv6 副本的 `user/` 下以 `masm_*.c` 平铺 5 个源文件并放入 `user/masm.h`，用静态模式规则局部加 `-DMASM_XV6` 编译 5 个 `.o`，再用显式规则链接全部 5 个 `.o` 与 `$(ULIB)`（配合官方 `user/user.ld`）得到 `_masm`（镜像内程序名为 `masm`）。在 xv6 shell 内直接运行 `masm <name>.s`（stdout 打串口，**不要重定向到磁盘文件**）每个正例约 2.1–3.6 秒完成，执行 `sync` 后落盘。完整 Makefile 片段、时间戳与重定向陷阱、跨平台哈希对拍方法见 [`masm/CONTRIBUTING.md`](masm/CONTRIBUTING.md) 第 7.1–7.2 节，离线提取镜像文件用 `masm/tools/extract_xv6_fs.py`。
 - **CLI 行为**：`masm` 读取第一个参数作为输入 `.s` 路径（多余参数忽略），输出 `.o` 写到输入同目录同名文件。标准输出包含 token、符号表、各 pass 过程等详细日志；脚本测试建议把 stdout 重定向到日志文件，再用 `readelf`/`objdump` 核对 `.o` 结构与编码。
 - 用 `objcopy` 提取 `.text` 时必须显式指定独立输出文件路径，否则 `objcopy` 会原地覆盖输入 `.o`。
 

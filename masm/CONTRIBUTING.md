@@ -87,14 +87,63 @@
 
 ## 7. 平台边界与 xv6 移植前提（基于源码核实的真实现状）
 
-- 当前 `elf.c` 是纯内存 `ByteBuf` 构建、零文件 IO 依赖；`encode.c/symtab.c/lexer.c` 的 `printf/fprintf` 仅用于调试日志与报错输出。**事件 B1（AI 初稿）已完成平台 IO 与头文件隔离**：`main.c` 文件 IO 收口为 3 个 `static` 薄封装 `io_read_all(path, &buf)` / `io_write_all(path, data, len)` / `io_perror(what)`（宿主分支内部仍用 `fopen/fseek/ftell/fread/fwrite/remove/perror`，`"rb"/"wb"` 二进制模式保证 `.o` 逐字节不变；xv6 分支走 `open/fstat/read/write/close/unlink`，写失败调 `unlink` 删残缺文件，错误往 fd 2 输出）。`masm.h` 与 `main.c` 顶部用 **`MASM_XV6` 宏**分支：宿主侧不变；xv6 侧包含 `<stddef.h>`、`kernel/types.h`、`user/user.h`（`main.c` 另含 `kernel/stat.h`、`kernel/fcntl.h`），提供 5 个 `is*` `static inline`（`isdigit/isalpha/isalnum/isspace/isxdigit`）与 `#define stderr 2`，不引入 `<string.h>`（直接用 `user/user.h` 的 `strlen/memcpy` 声明）。全部 5 个源文件已在 xv6 官方 `CFLAGS` + `-DMASM_XV6 -I<xv6源码根目录>` 下零警告编译并用官方 `user.ld` + `ULIB` 链接出 `_masm`（ELF64 `ET_EXEC`、`EM_RISCV`、入口等于 `start`、0 未定义符号；QEMU 实跑留 B3，宿主两平台改前改后与跨平台 7 正例 `.o` SHA256 逐字节一致）。
-- **已核实的事实**：xv6 用户库自带 `malloc/free` 及 `memcpy/memset/strlen/strcmp` 等函数，且有 `fprintf(int fd, ...)` 与 `printf(...)`（首参是整数文件描述符而非 `FILE*`，无 `stderr` 宏，用文件描述符 `2`）。但 `user/printf.c` 只支持 `%d/%ld/%lld/%u/%lu/%llu/%x/%lx/%llx/%p/%c/%s/%%`，**不支持 `%.*s` 与宽度/补零**（遇到未知序列不消费参数，导致后续参数错位），且 `user.h` 带标准 `format(printf)` 属性使 GCC `-Wformat` 不报警，必须靠源码核查或运行测试查格式符。交叉编译器不提供 `<stdio.h>` 和 `<stdlib.h>`（`<stddef.h>` 可用），也没有 `FILE*` 流、`perror`、`errno/strerror`。xv6 侧必须带 `-DMASM_XV6 -I<xv6源码根目录>` 编译，不可同时包含 `<stdio.h>`/`<string.h>` 与 `user/user.h`。**B2（格式化输出适配）已完成改码与实测**：`lexer.c` 新增、`masm.h` 声明两个宿主与 xv6 共用的日志辅助函数 `slice_cstr(const char *s, int len)`（把切片拷入槽位并补 `'\0'`，源串只读不改）与 `hex8_str(unsigned int w)`（输出固定 8 位小写十六进制、不含 `0x` 前缀），两者共用 8 格 × 128 字节轮转槽位。全仓 55 处目标格式符已替换：43 处 `%.*s`、1 处 `%-8.*s`、1 处 `%-12.*s` 改为 `%s` + `slice_cstr`；1 处 `%-8s` 改为 `%s`（省掉字段宽度对齐空格）；9 处 `0x%08x` 改为 `0x%s` + `hex8_str`（保留 8 位补零）。替换后源码 271 个 `printf/fprintf` 格式转换符 100% 落在 xv6 `vprintf` 支持集合内。剩余待做：B3 接入副本 Makefile `UPROGS`（多 `.o` 需单独链接规则）并在 QEMU 内实跑 `masm` 本体；B4 将 xv6 产出的 `.o` 与宿主 `.o` 对拍。
+- 当前 `elf.c` 是纯内存 `ByteBuf` 构建、零文件 IO 依赖；`encode.c/symtab.c/lexer.c` 的 `printf/fprintf` 仅用于调试日志与报错输出。**事件 B1（AI 初稿）已完成平台 IO 与头文件隔离**：`main.c` 文件 IO 收口为 3 个 `static` 薄封装 `io_read_all(path, &buf)` / `io_write_all(path, data, len)` / `io_perror(what)`（宿主分支内部仍用 `fopen/fseek/ftell/fread/fwrite/remove/perror`，`"rb"/"wb"` 二进制模式保证 `.o` 逐字节不变；xv6 分支走 `open/fstat/read/write/close/unlink`，写失败调 `unlink` 删残缺文件，错误往 fd 2 输出）。`masm.h` 与 `main.c` 顶部用 **`MASM_XV6` 宏**分支：宿主侧不变；xv6 侧包含 `<stddef.h>`、`kernel/types.h`、`user/user.h`（`main.c` 另含 `kernel/stat.h`、`kernel/fcntl.h`），提供 5 个 `is*` `static inline`（`isdigit/isalpha/isalnum/isspace/isxdigit`）与 `#define stderr 2`，不引入 `<string.h>`（直接用 `user/user.h` 的 `strlen/memcpy` 声明）。全部 5 个源文件已在 xv6 官方 `CFLAGS` + `-DMASM_XV6 -I<xv6源码根目录>` 下零警告编译并用官方 `user.ld` + `ULIB` 链接出 `_masm`（ELF64 `ET_EXEC`、`EM_RISCV`、入口等于 `start`、0 未定义符号，宿主两平台改前改后与跨平台 7 正例 `.o` SHA256 逐字节一致；B3 原生运行实测见 7.2）。
+- **已核实的事实**：xv6 用户库自带 `malloc/free` 及 `memcpy/memset/strlen/strcmp` 等函数，且有 `fprintf(int fd, ...)` 与 `printf(...)`（首参是整数文件描述符而非 `FILE*`，无 `stderr` 宏，用文件描述符 `2`）。但 `user/printf.c` 只支持 `%d/%ld/%lld/%u/%lu/%llu/%x/%lx/%llx/%p/%c/%s/%%`，**不支持 `%.*s` 与宽度/补零**（遇到未知序列不消费参数，导致后续参数错位），且 `user.h` 带标准 `format(printf)` 属性使 GCC `-Wformat` 不报警，必须靠源码核查或运行测试查格式符。交叉编译器不提供 `<stdio.h>` 和 `<stdlib.h>`（`<stddef.h>` 可用），也没有 `FILE*` 流、`perror`、`errno/strerror`。xv6 侧必须带 `-DMASM_XV6 -I<xv6源码根目录>` 编译，不可同时包含 `<stdio.h>`/`<string.h>` 与 `user/user.h`。**B2（格式化输出适配）已完成改码与实测**：`lexer.c` 新增、`masm.h` 声明两个宿主与 xv6 共用的日志辅助函数 `slice_cstr(const char *s, int len)`（把切片拷入槽位并补 `'\0'`，源串只读不改）与 `hex8_str(unsigned int w)`（输出固定 8 位小写十六进制、不含 `0x` 前缀），两者共用 8 格 × 128 字节轮转槽位。全仓 55 处目标格式符已替换：43 处 `%.*s`、1 处 `%-8.*s`、1 处 `%-12.*s` 改为 `%s` + `slice_cstr`；1 处 `%-8s` 改为 `%s`（省掉字段宽度对齐空格）；9 处 `0x%08x` 改为 `0x%s` + `hex8_str`（保留 8 位补零）。替换后源码 271 个 `printf/fprintf` 格式转换符 100% 落在 xv6 `vprintf` 支持集合内。**B3/B4 已于 2026-12-25 完成实测**：`masm` 本体以多 `.o` 链接集成进 xv6 副本 Makefile 后，在 QEMU 的 xv6 shell 内对全部 7 个正例原生汇编成功并写出 `.o`；`sync` 落盘后离线提取的 7 个 `.o` 与宿主 `gcc` 现场编出的 `masm` 产物 **7/7 逐字节完全相同（SHA256 与参考基准全部一致）**。仓库自身 `masm/Makefile` 保持平台中立（不内置 xv6 专用规则），xv6 侧集成在副本 Makefile 中进行，具体方法见 7.1–7.2，离线镜像提取工具见 `tools/extract_xv6_fs.py`（相对本目录）。
+
+### 7.1 xv6 副本 Makefile 最小集成（B3 已实测，仓库 Makefile 不改）
+
+原则：所有改动只在 xv6 源码树的临时副本中进行，不污染 xv6 原目录，也不改动本仓平台中立的 Makefile。
+
+1. **源码平铺进 `user/`**：在 xv6 副本根目录，把本目录 `src/` 下 5 个 `.c` 以带 `masm_` 前缀的名字复制到 `user/`（`main.c` → `user/masm_main.c`，其余 `lexer.c/symtab.c/encode.c/elf.c` 同理变为 `user/masm_*.c`），头文件复制为 `user/masm.h`。`#include "masm.h"` 会先在源文件同目录命中；`"kernel/types.h"`、`"user/user.h"` 靠 xv6 `CFLAGS` 自带的 `-I.` 命中；避免与 xv6 已有同名文件冲突。
+2. **加局部编译规则**（只给这 5 个 `.o` 加 `-DMASM_XV6`，不动全局 `CFLAGS`，不污染 `_cat` 等其他程序）：
+   ```make
+   MASMSRCS = $U/masm_main.o $U/masm_lexer.o $U/masm_symtab.o $U/masm_encode.o $U/masm_elf.o
+   $(MASMSRCS): $U/%.o: $U/%.c
+   	$(CC) $(CFLAGS) -DMASM_XV6 -c -o $@ $<
+   ```
+   依据：显式列出目标列表的静态模式规则优先于 GNU make 内置 `%.o: %.c` 规则，因此只接管这 5 个文件；`ulib.o` 等其余目标仍走内置规则。
+3. **加显式多 `.o` 链接规则**：
+   ```make
+   $U/_masm: $(MASMSRCS) $(ULIB) $U/user.ld
+   	$(LD) $(LDFLAGS) -T $U/user.ld -o $@ $(MASMSRCS) $(ULIB)
+   ```
+   依据与陷阱：
+   - 原 Makefile 的 `_%: %.o ...` 只把 `$<`（第 1 个依赖）传给 `ld`，且按词干 `masm` 去找单个 `user/masm.o`（本工程是 `masm_main.c` 等，不存在 `masm.c`），会链接失败。
+   - **依赖列表 ≠ 链接参数**：`:` 右边列出 `$(MASMSRCS)` 只是让 make 先备好这 5 个文件并作为重链条件；真正递给 `ld` 的文件由命令行决定，recipe 里必须写 `$(MASMSRCS)` 而不是只写 `$<`，否则漏链后 4 个 `.o` 报 `undefined reference`。`$@` 为目标文件名（左边），`$<` 为第 1 个依赖文件名（右边）。
+   - GNU make 排障提示：隐式模式规则若某个先决条件无法制作，**整条候选规则会被淘汰**，最终报错往往只写顶层目标名（如 `没有规则可制作目标“user/_masm”`）而不提缺失的子 `.o`；用 `make -n --debug=i <target>` 可看到实际尝试过的前提路径（`-n` 只推演不执行）。
+   - 原规则附带的 `$(OBJDUMP)` 导出 `.asm/.sym` 两行不是打包必需，可省略。
+4. **把 `_masm` 与测试 `.s` 打进 `fs.img`**：
+   - 测试 `.s` 放在 xv6 副本**根目录**，在 Makefile 定义 `MTESTS` 列出纯文件名，并把 `$U/_masm $(MTESTS)` 同时写进 `fs.img` 规则的**依赖行与打包命令行两边**：
+     ```make
+     MTESTS = mhello.s mcaller.s mhelper.s test.s test_lex.s test_sym.s test46.s
+     fs.img: mkfs/mkfs README $(UPROGS) $U/_masm $(MTESTS)
+     	mkfs/mkfs fs.img README $(UPROGS) $U/_masm $(MTESTS)
+     ```
+   - 两边都要写的原理：`:` 右边依赖是触发 make 重打包的开关（且在该行解析时展开定型，因此不建议只在文件末尾写 `UPROGS += $U/_masm` 指望改它），下面命令行才是真正传给打包工具的文件清单。若只写命令行漏写依赖行，改动 `.s` 后 make 会误报“已是最新”而不重打包。
+   - 打包工具（`mkfs/mkfs.c`）规则：以 `user/` 开头剥掉该前缀，文件名首字符 `_` 再剥掉（故 `user/_masm` 在 xv6 内叫 **`masm`**）；其他带 `/` 的路径会触发 `assert` 中止；名字长度上限 `DIRSIZ = 14`；所有普通文件统一落在 xv6 根目录 `/`。所以测试 `.s` 放副本根目录按纯文件名传参最稳妥（也不要以 `_` 开头）。
+
+### 7.2 QEMU 实跑、重定向慢跑陷阱与 B4 逐字节对拍（B3/B4 已实测）
+
+1. **重打镜像先删旧 `fs.img`**：若副本由 `cp -a` 拷来或测试源由 `tar` 解包，旧 `fs.img` 的 mtime 可能不落后于新加入的 `.s`，直接 `make fs.img` 会提示“已是最新”跳过重打包（实测曾因此只打进部分 `.s`）。先删副本中的旧 `fs.img` 再执行 `make fs.img`。打包成功参考输出：`nmeta 47`、`balloc: first 1123 blocks have been allocated`（`FSSIZE=2000` 块内空间充足）。
+2. **QEMU 实跑方式**：在 xv6 副本目录执行 `make qemu`，看到 `init: starting sh` 与单个 `$` 提示符后，逐个执行 `masm <name>.s`（注意不带下划线），**stdout 直接打串口、不重定向到文件**。实测 7 个正例每个约 **2.1–3.6 秒**打印 `wrote <name>.o` 并回 `$`。跑完后在 xv6 shell 执行 **`sync`** 并等其返回 `$`，再退出 QEMU（快捷键：先按 `Ctrl+A` 松开，再按 `x`）。
+3. **重定向慢跑不是死循环（极易误判）**：xv6 `user/printf.c` 的 `putc` 实现为 `write(fd, &c, 1)`，逐字符系统调用且无缓冲。若执行 `masm mhello.s > m.txt` 重定向到 xv6 磁盘文件，每次 1 字节 `write` 都走文件系统写路径与日志事务，实测稳定速率约 **325 B/s**（10/20/30/40s 时 `m.txt` 大小分别约 3281/6514/9678/11216 字节），约 40 秒才完整跑完并正常写出 `mhello.o`。注意：
+   - 判活看输出文件大小是否持续增长，不要只看 QEMU CPU 占用（等待磁盘提交时 CPU 可能在 idle `wfi`）；
+   - xv6 中 `Ctrl+C` 杀不掉前台子进程，乱按只会扰乱串口命令队列；宿主脚本若按 30s 超时强杀会误杀正常慢跑进程；
+   - **8 节中“重定向 stdout 到日志文件”的建议仅适用于宿主**，在 xv6 内请让日志直接输出到串口。
+4. **`sync` 与读取时机**：xv6 内回到 `$` 只代表用户态 `write` 调用返回（数据进入内核缓存），执行 `sync` 并等其返回 `$` 后，数据才落盘进 `fs.img`；`sync` 返回后即便直接 `Ctrl+A` + `x` 结束 QEMU，宿主机离线读 `fs.img` 也能拿到完整文件。
+5. **B4 跨平台逐字节对拍流程**：
+   - 宿主基线：在宿主 Linux 用 `gcc -Wall -Wextra -Werror -O2`（**不加 `MASM_XV6`**）编译 `src/` 5 个 `.c` 为宿主版 `masm_host`，在独立目录用纯文件名输入生成参照 `<name>.o`；
+   - 离线提取 xv6 产物（无需 root 挂载）：`python3 tools/extract_xv6_fs.py <fs.img路径> <name>.o <保存路径>`（在本目录 `masm/` 下执行，或用仓库根相对路径 `masm/tools/extract_xv6_fs.py`）。该工具按 `kernel/fs.h` 解 `<8I` superblock（含首字段 `magic` 并校验 `0x10203040`）定位 inode 表与数据块；自写脚本若漏读 `magic` 会把 `inodestart` 错位读成其他字段导致全盘错位；
+   - 比对：用 `sha256sum` 比对两边哈希，并用 `cmp`（完全相同则静默返回 0）验证逐字节一致。注意区分**文件内容与存放位置**：不同镜像里同一文件的 inode 号/盘块号可以不同（实测分别为 `inum=32` 与 `inum=33`），但按 `size` 读出的字节内容完全一致。
+   - 已验证结果（B1 入库 `b0fd57a` + B2 入库 `6d4e6d5` 源码）：xv6 产出的 7 个 `.o` 与宿主版 **7/7 逐字节相同且 SHA256 命中基准**。文件总字节数对照：`mcaller.o` 896B（`.text` 172B）、`mhello.o` 984B（`.text` 320B）、`mhelper.o` 648B（`.text` 32B）、`test.o` 656B（`.text` 56B）、`test_lex.o` 536B（`.text` 16B）、`test_sym.o` 744B（`.text` 28B）、`test46.o` 736B（`.text` 184B）。
+
+---
 
 ## 8. 构建、测试与工具陷阱
 
 - 目录约定：源码在 `masm/src/`，测试 `.s` 在 `masm/tests/`，编译中间 `.o` 放 `masm/build/`，可执行文件在 `masm/masm`（Linux）或 `masm/masm.exe`（Windows），全部被 `.gitignore` 忽略、**绝不入库**。
 - 编译标准：`gcc -Wall -Wextra -Werror` 零警告。Windows 用 `mingw32-make -B masm`（Windows 下 `clean` 规则调 `rm` 不可靠，全量构建用 `-B`）；Linux 用 `make -B CFLAGS='-Wall -Wextra -Werror' masm`。
-- CLI 现状：`masm` 只取第一个参数（输入 `.s` 路径），忽略多余输出参数，输出 `.o` 固定写到输入文件同目录同名（`.s` 换成 `.o`，无扩展名追加 `.o`）。stdout 会打印 token、符号表、pass 过程与编码详情，自动化测试应重定向 stdout 到日志文件，用退出码 + `readelf`/`objdump` 检查 `.o`。
+- CLI 现状：`masm` 只取第一个参数（输入 `.s` 路径），忽略多余输出参数，输出 `.o` 固定写到输入文件同目录同名（`.s` 换成 `.o`，无扩展名追加 `.o`）。stdout 会打印 token、符号表、pass 过程与编码详情；宿主自动化测试可重定向 stdout 到日志文件，用退出码 + `readelf`/`objdump` 检查 `.o`（此重定向建议仅限宿主，xv6 内重定向到磁盘文件会触发慢速逐字节 `write`，见 7.2）。
 - **工具陷阱警示**：
   - GNU `objcopy -O binary -j .text in.o out.bin` **必须显式写输出文件名 `out.bin`**——省略 outfile 时 `objcopy` 会原地覆盖输入 `.o`，把 ELF 毁成纯机器码数据；
   - `readelf` 等工具遇到某些结构异常只打 stderr Warning 但退出码仍为 0，检查产物必须同时看 stderr 与具体字段内容，不能只看退出码；
