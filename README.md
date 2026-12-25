@@ -37,7 +37,7 @@
 
 - 数据段 directive 扩展（是否补、何时补需先定规格再改代码）
 - C 子集编译器 `mcc`（以旧 `ccpl` 为基础的改造方向，目标是在 xv6 内构建运行）与 `mcc → masm → xv6` 串联
-- `masm` 本体在 xv6 内运行（`UPROGS` 集成与 QEMU 实跑）：头文件与文件 IO 平台适配层已完成（支持 `-DMASM_XV6` 交叉编译链接）；尚待 `%.*s` 等格式输出适配与 xv6 内实跑验证
+- `masm` 本体在 xv6 内运行（`UPROGS` 集成与 QEMU 实跑）：头文件与文件 IO 平台适配层（支持 `-DMASM_XV6` 交叉编译链接）、格式输出适配（`slice_cstr`/`hex8_str` 替换 `%.*s`/宽度修饰/`%08x`）均已完成改码与交叉链接实测；尚待 `UPROGS` 集成、QEMU 实跑验证与产物对拍
 - 内核内存管理扩充（`exec` 增强、`mmap`、COW 等）、musl 移植与动态链接器集成
 - 动态链接后的 GOT 只读保护（RELRO）及后期测试验证、静动态链接量化对比
 
@@ -84,7 +84,7 @@ make -B CFLAGS='-Wall -Wextra -Werror' masm
 说明：
 
 - 已验证环境包括 Windows MinGW-w64 以及 Ubuntu 24.04（`gcc 13.3.0`，`-Wall -Wextra -Werror` 零警告编译通过）。交叉链接与反汇编核对使用 RISC-V GNU 工具链（`riscv64-unknown-elf-as/ld/readelf/objdump`，binutils 2.42）。
-- **`masm` 的 xv6 交叉编译（当前已完成编译+链接，尚未 QEMU 实跑）**：`masm.h` 与 `main.c` 提供 `MASM_XV6` 条件分支；按 xv6 官方 `CFLAGS` 额外加 `-DMASM_XV6 -I<xv6源码根目录>` 编译 5 个 `.c`，再用官方 `user/user.ld` 链接全部目标文件与 `ULIB`（`ulib.o usys.o printf.o umalloc.o`）即可得到 xv6 用户态 `_masm`。注意格式化输出里的 `%.*s`/`%08x` 尚未适配（B2），不能直接在 xv6 里指望日志打印正常。
+- **`masm` 的 xv6 交叉编译（当前已完成编译+链接，尚未 QEMU 实跑）**：`masm.h` 与 `main.c` 提供 `MASM_XV6` 条件分支；按 xv6 官方 `CFLAGS` 额外加 `-DMASM_XV6 -I<xv6源码根目录>` 编译 5 个 `.c`，再用官方 `user/user.ld` 链接全部目标文件与 `ULIB`（`ulib.o usys.o printf.o umalloc.o`）即可得到 xv6 用户态 `_masm`。格式化输出里的 `%.*s`/`%-宽度`/`%08x` 已在 B2 全部替换为 xv6 `printf.c` 支持的 `%s` + `slice_cstr`/`hex8_str`（`hex8_str` 保留 8 位补零）；QEMU 实跑验证留 B3 进行。
 - **CLI 行为**：`masm` 读取第一个参数作为输入 `.s` 路径（多余参数忽略），输出 `.o` 写到输入同目录同名文件。标准输出包含 token、符号表、各 pass 过程等详细日志；脚本测试建议把 stdout 重定向到日志文件，再用 `readelf`/`objdump` 核对 `.o` 结构与编码。
 - 用 `objcopy` 提取 `.text` 时必须显式指定独立输出文件路径，否则 `objcopy` 会原地覆盖输入 `.o`。
 

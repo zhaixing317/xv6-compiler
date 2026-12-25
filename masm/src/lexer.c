@@ -18,12 +18,48 @@ static const char *type_name(TokType t) {
     return "?";
 }
 
+/* AI 初稿（直接修改）：日志格式化辅助（宿主与 xv6 共用，避开 xv6 不支持的 %.*s / 宽度修饰 / %08x）。
+ * 内部 8 个 128 字节槽位轮转：每次调用领独立一格并补 '\0'，源串 s 只读不改。
+ * 安全不变量：单次 printf 中同时用到的 slice_cstr/hex8_str 总数必须 <= 8（当前源码单次最多 5 个），
+ * 这样无论函数实参求值顺序如何，各参数都落在不同槽位、不会互相覆盖。 */
+#define LOG_SLOTS 8
+#define LOG_SLOT_BYTES 128
+static char log_slots[LOG_SLOTS][LOG_SLOT_BYTES];
+static int log_slot_cur = 0;
+
+static char *next_log_slot(void) {
+    char *p = log_slots[log_slot_cur];
+    log_slot_cur = (log_slot_cur + 1) % LOG_SLOTS;   /* 0..7 循环，初值 0 且每次加 1 取模，恒在界内 */
+    return p;
+}
+
+char *slice_cstr(const char *s, int len) {
+    char *dst = next_log_slot();
+    int n = 0;
+    if (s && len > 0) {
+        n = (len < LOG_SLOT_BYTES - 1) ? len : (LOG_SLOT_BYTES - 1);   /* 先收敛到 1..127 再写 */
+        for (int i = 0; i < n; i++) dst[i] = s[i];
+    }
+    dst[n] = '\0';   /* n ∈ [0,127]，必落在 dst[0..127] 内 */
+    return dst;
+}
+
+char *hex8_str(unsigned int w) {
+    static const char hd[] = "0123456789abcdef";
+    char *dst = next_log_slot();
+    for (int i = 7; i >= 0; i--) {
+        dst[i] = hd[w & 0xFu];   /* w 为无符号数，移位量 4 < 32；w&0xF 落在 0..15 表内 */
+        w >>= 4;
+    }
+    dst[8] = '\0';
+    return dst;
+}
+
 /* 打印整个 token 流，第 2 层验收用 */
 void dump_tokens(void) {
     for (int i = 0; i < ntok; i++) {
         Token *t = &toks[i];
-        printf("%-8s %-12.*s @%d:%d\n",
-               type_name(t->type), t->len, t->start, t->line, t->col);
+        printf("%s %s @%d:%d\n", type_name(t->type), slice_cstr(t->start, t->len), t->line, t->col);
     }
 }
 

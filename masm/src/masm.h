@@ -64,6 +64,10 @@ extern int nsym;
 /* lexer.c：词法分析 */
 int tokenize(const char *src, long n);   /* 成功返回 0，词法错误返回 1 */
 void dump_tokens(void);
+/* 日志格式化辅助（定义在 lexer.c）：把切片转成 '\0' 结尾字符串、把无符号整数格式化成固定 8 位小写十六进制（不含 0x 前缀），
+ * 供 printf/fprintf 以 %s 输出，兼容不支持宽度/精度修饰符的 xv6 printf.c */
+char *slice_cstr(const char *s, int len);
+char *hex8_str(unsigned int w);
 
 /* symtab.c：两遍扫描与符号表（各 pass 统一返回状态码：0 成功 / 非 0 失败，供 main 拦截错误） */
 int name_eq(const char *a, int alen, const char *b, int blen);

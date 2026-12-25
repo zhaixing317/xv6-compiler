@@ -71,8 +71,8 @@ int pass1(void) {
                 }
             } else {
                 /* 规格 2.6 + 项目红线：未列入规格的 directive 一律显式报错，不静默跳过 */
-                fprintf(stderr, "%s:%d:%d: error: unsupported directive '%.*s'\n",
-                        src_name, t->line, t->col, t->len, t->start);
+                fprintf(stderr, "%s:%d:%d: error: unsupported directive '%s'\n", src_name, t->line,
+                        t->col, slice_cstr(t->start, t->len));
                 return 1;
             }
             i = j;   /* directive 不产生机器码，addr 不增加 */
@@ -95,8 +95,8 @@ int pass1(void) {
             int k = find_sym(t->start, t->len);
             if (k >= 0 && symtab[k].addr != -1) {
                 /* addr != -1 说明已在本文件定义过：拒绝重复定义静默覆盖地址 */
-                fprintf(stderr, "%s:%d:%d: error: duplicate label '%.*s'\n",
-                        src_name, t->line, t->col, t->len, t->start);
+                fprintf(stderr, "%s:%d:%d: error: duplicate label '%s'\n", src_name, t->line,
+                        t->col, slice_cstr(t->start, t->len));
                 return 1;
             }
             if (k >= 0) {
@@ -125,8 +125,8 @@ int pass1(void) {
     /* 打印符号表验证 */
     printf("\n-- symtab --\n");
     for (int j = 0; j < nsym; j++)
-        printf("sym %-8.*s addr=%d global=%d\n",
-               symtab[j].len, symtab[j].name, symtab[j].addr, symtab[j].global);
+        printf("sym %s addr=%d global=%d\n", slice_cstr(symtab[j].name, symtab[j].len),
+               symtab[j].addr, symtab[j].global);
     return 0;
 }
 
@@ -204,16 +204,17 @@ int pass2(void) {
             if (L->role[k] == SLOT_REG) {
                 /* 寄存器位只调 reg_num（不查符号表，因此即使存在同名标签也不会混淆） */
                 if (u->type != T_IDENT || reg_num(u->start, u->len) < 0) {
-                    fprintf(stderr, "%s:%d:%d: error: unknown register '%.*s'\n",
-                            src_name, u->line, u->col, u->len, u->start);
+                    fprintf(stderr, "%s:%d:%d: error: unknown register '%s'\n", src_name, u->line,
+                            u->col, slice_cstr(u->start, u->len));
                     errors++;
                 }
             } else if (L->role[k] == SLOT_NUM) {
                 /* 纯数值立即数位：出现符号名（即便该符号已定义）也按操作数类型错误拒绝 */
                 if (u->type != T_NUMBER) {
                     if (u->type == T_IDENT)
-                        fprintf(stderr, "%s:%d:%d: error: symbol '%.*s' not allowed in numeric immediate position\n",
-                                src_name, u->line, u->col, u->len, u->start);
+                        fprintf(stderr,
+                                "%s:%d:%d: error: symbol '%s' not allowed in numeric immediate position\n",
+                                src_name, u->line, u->col, slice_cstr(u->start, u->len));
                     else
                         fprintf(stderr, "%s:%d:%d: error: numeric immediate required at this position\n",
                                 src_name, u->line, u->col);
@@ -226,17 +227,17 @@ int pass2(void) {
                 } else if (u->type == T_IDENT) {
                     int idx = find_sym(u->start, u->len);
                     if (idx < 0) {
-                        fprintf(stderr, "%s:%d:%d: error: undefined label '%.*s'\n",
-                                src_name, u->line, u->col, u->len, u->start);
+                        fprintf(stderr, "%s:%d:%d: error: undefined label '%s'\n", src_name,
+                                u->line, u->col, slice_cstr(u->start, u->len));
                         errors++;
                     } else if (symtab[idx].addr == -1 && symtab[idx].global == 1) {
                         /* .globl 声明但未在本文件定义的外部符号占位：合法外部引用，交重定位与链接器 */
-                        printf("line %d: label %.*s -> external symbol (global, undefined)\n",
-                               u->line, u->len, u->start);
+                        printf("line %d: label %s -> external symbol (global, undefined)\n",
+                               u->line, slice_cstr(u->start, u->len));
                     } else {
                         /* 本文件已定义（含前向引用：pass1 已收齐所有标签）：按本文件符号处理 */
-                        printf("line %d: label %.*s -> addr %d\n",
-                               u->line, u->len, u->start, symtab[idx].addr);
+                        printf("line %d: label %s -> addr %d\n", u->line,
+                               slice_cstr(u->start, u->len), symtab[idx].addr);
                     }
                 } else {
                     fprintf(stderr, "%s:%d:%d: error: branch/jal target must be a label or numeric offset\n",
