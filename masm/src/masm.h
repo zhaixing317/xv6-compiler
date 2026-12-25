@@ -2,9 +2,26 @@
 #ifndef MASM_H
 #define MASM_H
 
+/* AI 初稿（直接修改）：平台头文件隔离。默认宿主标准库；交叉编译进 xv6 时加 -DMASM_XV6 */
+#ifdef MASM_XV6
+#include <stddef.h>
+#include "kernel/types.h"
+#include "user/user.h"
+
+/* xv6 user.h 未提供 ctype 分类函数；lexer.c 传入的参数均已转 unsigned char，此处按 ASCII 判定 */
+static inline int isdigit(int c)  { return c >= '0' && c <= '9'; }
+static inline int isalpha(int c)  { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+static inline int isalnum(int c)  { return isalpha(c) || isdigit(c); }
+static inline int isspace(int c)  { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
+static inline int isxdigit(int c) { return isdigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+
+/* xv6 的 fprintf 首参为文件描述符 int：把 stderr 映射到 fd 2（main.c 仅用 %s/%lu/%ld/%d，均为 xv6 支持格式） */
+#define stderr 2
+#else
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
+#endif
 
 #define MAX_TOKENS 4096
 
