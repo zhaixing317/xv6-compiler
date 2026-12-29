@@ -1,4 +1,4 @@
-/* mcc 公共接口与数据结构 —— 层 1（最小闭环） */
+/* mcc 公共接口与数据结构 —— 层 2（算术与比较表达式） */
 #ifndef MCC_H
 #define MCC_H
 
@@ -28,9 +28,10 @@ static inline int isalnum(int c) {
 #endif
 
 /* 容量上限：大数组放静态存储区，避免撑爆 xv6 用户栈 */
-#define MAX_TOKENS 8192
-#define MAX_NODES  4096
-#define MAX_OUT    65536
+#define MAX_TOKENS     8192
+#define MAX_NODES      4096
+#define MAX_OUT        65536
+#define MAX_EXPR_DEPTH 128
 
 /* 词法 token 类型 */
 typedef enum {
@@ -44,7 +45,17 @@ typedef enum {
     T_LBRACE,
     T_RBRACE,
     T_SEMI,
-    T_MINUS
+    T_PLUS,
+    T_MINUS,
+    T_STAR,
+    T_SLASH,
+    T_PERCENT,
+    T_EQ,
+    T_NE,
+    T_LT,
+    T_LE,
+    T_GT,
+    T_GE
 } TokType;
 
 typedef struct {
@@ -55,11 +66,23 @@ typedef struct {
     int col;
 } Token;
 
-/* AST 节点类型（L1 先含函数、返回语句、整数字面量） */
+/* AST 节点类型（L1-L2：函数、返回语句、常量、一元负、算术与比较） */
 typedef enum {
     ND_FUNC = 1,
     ND_RETURN,
-    ND_NUM
+    ND_NUM,
+    ND_NEG,
+    ND_ADD,
+    ND_SUB,
+    ND_MUL,
+    ND_DIV,
+    ND_MOD,
+    ND_EQ,
+    ND_NE,
+    ND_LT,
+    ND_LE,
+    ND_GT,
+    ND_GE
 } NodeKind;
 
 typedef struct Node Node;

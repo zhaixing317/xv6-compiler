@@ -1,4 +1,4 @@
-/* 层 1：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
+/* 层 2：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
 #include "mcc.h"
 
 Token toks[MAX_TOKENS];
@@ -114,13 +114,36 @@ int tokenize(const char *src, long n) {
             continue;
         }
 
+        /* 双字符比较运算符：最长匹配，先判 pos + 1 < n 防越界读 */
+        if (pos + 1 < n) {
+            TokType two = T_EOF;
+            char c2 = src[pos + 1];
+            if (c == '=' && c2 == '=') two = T_EQ;
+            else if (c == '!' && c2 == '=') two = T_NE;
+            else if (c == '<' && c2 == '=') two = T_LE;
+            else if (c == '>' && c2 == '=') two = T_GE;
+
+            if (two != T_EOF) {
+                if (push_tok(two, src + pos, 2, line, col)) return 1;
+                pos += 2;
+                col += 2;
+                continue;
+            }
+        }
+
         TokType sym = T_EOF;
         if (c == '(') sym = T_LPAREN;
         else if (c == ')') sym = T_RPAREN;
         else if (c == '{') sym = T_LBRACE;
         else if (c == '}') sym = T_RBRACE;
         else if (c == ';') sym = T_SEMI;
+        else if (c == '+') sym = T_PLUS;
         else if (c == '-') sym = T_MINUS;
+        else if (c == '*') sym = T_STAR;
+        else if (c == '/') sym = T_SLASH;
+        else if (c == '%') sym = T_PERCENT;
+        else if (c == '<') sym = T_LT;
+        else if (c == '>') sym = T_GT;
 
         if (sym != T_EOF) {
             if (push_tok(sym, src + pos, 1, line, col)) return 1;
