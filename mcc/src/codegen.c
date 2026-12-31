@@ -1,4 +1,4 @@
-/* 层 2：RV64 汇编代码生成 —— 栈式表达式求值，严格输出 masm 规格内 32 位标准指令 */
+/* 层 3：RV64 汇编代码生成 —— 栈帧、局部变量读写、赋值与统一尾声 */
 #include "mcc.h"
 
 static void ob_putc(OutBuf *ob, char c) {
@@ -99,6 +99,18 @@ static void emit_load_imm(OutBuf *ob, const char *rd, int v) {
     }
 }
 
+/* 计算局部变量地址到 a0（相对帧指针 s0 的固定负偏移） */
+static int emit_addr(OutBuf *ob, const Node *nd) {
+    if (!nd || nd->kind != ND_VAR || nd->offset <= 0 || nd->offset > 2048) {
+        fprintf(stderr, "%s: error: internal invalid lvalue node in emit_addr\n", src_name);
+        return 1;
+    }
+    ob_puts(ob, "    addi a0, s0, -");
+    ob_put_i32(ob, nd->offset);
+    ob_putc(ob, '\n');
+    return 0;
+}
+
 /* 递归生成表达式代码：入口/出口保持 sp 平衡，计算结果存入 a0 */
 static int emit_expr(OutBuf *ob, const Node *nd) {
     if (!nd) {
@@ -108,6 +120,25 @@ static int emit_expr(OutBuf *ob, const Node *nd) {
 
     if (nd->kind == ND_NUM) {
         emit_load_imm(ob, "a0", nd->val);
+        return 0;
+    }
+
+    if (nd->kind == ND_VAR) {
+        if (emit_addr(ob, nd)) return 1;
+        ob_puts(ob, "    ld a0, 0(a0)\n");
+        return 0;
+    }
+
+    if (nd->kind == ND_ASSIGN) {
+        /* 赋值必须放在通用二元分支前：左子取地址压栈，右子求值留 a0，sd 不改 a0 支持连等 */
+        if (emit_addr(ob, nd->lhs)) return 1;
+        ob_puts(ob, "    addi sp, sp, -8\n");
+        ob_puts(ob, "    sd a0, 0(sp)\n");
+
+        if (emit_expr(ob, nd->rhs)) return 1;
+        ob_puts(ob, "    ld t0, 0(sp)\n");
+        ob_puts(ob, "    addi sp, sp, 8\n");
+        ob_puts(ob, "    sd a0, 0(t0)\n");
         return 0;
     }
 
@@ -171,12 +202,38 @@ static int emit_expr(OutBuf *ob, const Node *nd) {
     }
 }
 
+static int emit_stmt(OutBuf *ob, const Node *st, const Node *fn) {
+    if (!st) return 0;
+
+    if (st->kind == ND_EMPTY) {
+        return 0;
+    }
+
+    if (st->kind == ND_EXPR_STMT) {
+        return emit_expr(ob, st->lhs);
+    }
+
+    if (st->kind == ND_RETURN) {
+        if (emit_expr(ob, st->lhs)) return 1;
+        ob_puts(ob, "    jal zero, _Lret_");
+        ob_put_slice(ob, fn->name, fn->name_len);
+        ob_putc(ob, '\n');
+        return 0;
+    }
+
+    fprintf(stderr, "%s:%d:%d: error: internal unknown stmt node kind %d\n",
+            src_name, st->line, st->col, (int)st->kind);
+    return 1;
+}
+
 int codegen_program(const Node *root, OutBuf *ob) {
-    if (!root || root->kind != ND_FUNC || !root->lhs ||
-        root->lhs->kind != ND_RETURN || !root->lhs->lhs) {
+    if (!root || root->kind != ND_FUNC || root->offset < 16 ||
+        root->offset > 2047 || (root->offset % 16) != 0) {
         fprintf(stderr, "%s: error: internal invalid AST in codegen\n", src_name);
         return 1;
     }
+
+    int frame = root->offset;
 
     ob_puts(ob, ".text\n");
     ob_puts(ob, ".globl ");
@@ -185,7 +242,40 @@ int codegen_program(const Node *root, OutBuf *ob) {
     ob_put_slice(ob, root->name, root->name_len);
     ob_puts(ob, ":\n");
 
-    if (emit_expr(ob, root->lhs->lhs)) return 1;
+    /* 函数序言：开辟 16 字节对齐栈帧，保存 ra 与旧 s0，钉死新帧指针 s0 */
+    ob_puts(ob, "    addi sp, sp, -");
+    ob_put_i32(ob, frame);
+    ob_putc(ob, '\n');
+    ob_puts(ob, "    sd ra, ");
+    ob_put_i32(ob, frame - 8);
+    ob_puts(ob, "(sp)\n");
+    ob_puts(ob, "    sd s0, ");
+    ob_put_i32(ob, frame - 16);
+    ob_puts(ob, "(sp)\n");
+    ob_puts(ob, "    addi s0, sp, ");
+    ob_put_i32(ob, frame);
+    ob_putc(ob, '\n');
+
+    for (const Node *st = root->lhs; st != NULL; st = st->next) {
+        if (emit_stmt(ob, st, root)) return 1;
+    }
+
+    /* 落底默认返回 0，防用户漏写 return 时返回值未定义 */
+    ob_puts(ob, "    addi a0, zero, 0\n");
+
+    /* 统一尾声标签：所有 return 经此恢复 ra/s0 与 sp 后返回 */
+    ob_puts(ob, "_Lret_");
+    ob_put_slice(ob, root->name, root->name_len);
+    ob_puts(ob, ":\n");
+    ob_puts(ob, "    ld ra, ");
+    ob_put_i32(ob, frame - 8);
+    ob_puts(ob, "(sp)\n");
+    ob_puts(ob, "    ld s0, ");
+    ob_put_i32(ob, frame - 16);
+    ob_puts(ob, "(sp)\n");
+    ob_puts(ob, "    addi sp, sp, ");
+    ob_put_i32(ob, frame);
+    ob_putc(ob, '\n');
     ob_puts(ob, "    jalr zero, 0(ra)\n");
 
     return ob->overflow ? 1 : 0;

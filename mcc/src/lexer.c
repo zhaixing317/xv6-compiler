@@ -1,4 +1,4 @@
-/* 层 2：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
+/* 层 3：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
 #include "mcc.h"
 
 Token toks[MAX_TOKENS];
@@ -144,6 +144,7 @@ int tokenize(const char *src, long n) {
         else if (c == '%') sym = T_PERCENT;
         else if (c == '<') sym = T_LT;
         else if (c == '>') sym = T_GT;
+        else if (c == '=') sym = T_ASSIGN;
 
         if (sym != T_EOF) {
             if (push_tok(sym, src + pos, 1, line, col)) return 1;

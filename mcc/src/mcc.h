@@ -1,4 +1,4 @@
-/* mcc 公共接口与数据结构 —— 层 2（算术与比较表达式） */
+/* mcc 公共接口与数据结构 —— 层 3（局部变量、栈帧与多语句） */
 #ifndef MCC_H
 #define MCC_H
 
@@ -32,6 +32,7 @@ static inline int isalnum(int c) {
 #define MAX_NODES      4096
 #define MAX_OUT        65536
 #define MAX_EXPR_DEPTH 128
+#define MAX_LOCALS     128
 
 /* 词法 token 类型 */
 typedef enum {
@@ -55,7 +56,8 @@ typedef enum {
     T_LT,
     T_LE,
     T_GT,
-    T_GE
+    T_GE,
+    T_ASSIGN
 } TokType;
 
 typedef struct {
@@ -66,11 +68,15 @@ typedef struct {
     int col;
 } Token;
 
-/* AST 节点类型（L1-L2：函数、返回语句、常量、一元负、算术与比较） */
+/* AST 节点类型（L1-L3：函数、语句、常量、变量、赋值、算术与比较） */
 typedef enum {
     ND_FUNC = 1,
     ND_RETURN,
+    ND_EXPR_STMT,
+    ND_EMPTY,
     ND_NUM,
+    ND_VAR,
+    ND_ASSIGN,
     ND_NEG,
     ND_ADD,
     ND_SUB,
@@ -90,11 +96,13 @@ struct Node {
     NodeKind kind;
     int line;
     int col;
-    const char *name;  /* ND_FUNC: 函数名切片 */
+    const char *name;  /* ND_FUNC: 函数名切片；ND_VAR: 变量名切片 */
     int name_len;
     int val;           /* ND_NUM: 32 位有符号整数值 */
-    Node *lhs;         /* ND_FUNC: 函数体；ND_RETURN: 返回值表达式 */
-    Node *rhs;
+    int offset;        /* ND_VAR: 相对 s0 偏移正值；ND_FUNC: 对齐后的 frame_size */
+    Node *lhs;         /* ND_FUNC: 语句链表头；ND_RETURN/ND_EXPR_STMT/二元左子 */
+    Node *rhs;         /* 二元/赋值右子 */
+    Node *next;        /* 语句链表指针 */
 };
 
 /* 纯内存汇编输出缓冲（不依赖 stdio / snprintf，宿主与 xv6 行为逐字节一致） */
