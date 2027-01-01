@@ -1,4 +1,4 @@
-/* 层 3：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
+/* 层 5：词法分析 —— 将 C 源码切分为 token 流，末尾追加 T_EOF */
 #include "mcc.h"
 
 Token toks[MAX_TOKENS];
@@ -99,6 +99,10 @@ int tokenize(const char *src, long n) {
             TokType ty = T_IDENT;
             if (slice_eq(src + s, len, "int")) ty = T_KW_INT;
             else if (slice_eq(src + s, len, "return")) ty = T_KW_RETURN;
+            else if (slice_eq(src + s, len, "if")) ty = T_KW_IF;
+            else if (slice_eq(src + s, len, "else")) ty = T_KW_ELSE;
+            else if (slice_eq(src + s, len, "while")) ty = T_KW_WHILE;
+            else if (slice_eq(src + s, len, "for")) ty = T_KW_FOR;
             if (push_tok(ty, src + s, len, line, start_col)) return 1;
             continue;
         }
@@ -137,6 +141,7 @@ int tokenize(const char *src, long n) {
         else if (c == '{') sym = T_LBRACE;
         else if (c == '}') sym = T_RBRACE;
         else if (c == ';') sym = T_SEMI;
+        else if (c == ',') sym = T_COMMA;
         else if (c == '+') sym = T_PLUS;
         else if (c == '-') sym = T_MINUS;
         else if (c == '*') sym = T_STAR;

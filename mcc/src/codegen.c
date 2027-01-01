@@ -1,5 +1,10 @@
-/* 层 3：RV64 汇编代码生成 —— 栈帧、局部变量读写、赋值与统一尾声 */
+/* 层 5：RV64 汇编代码生成 —— 多函数、a0–a7 参数传递、调用与递归 */
 #include "mcc.h"
+
+static int label_seq = 0;
+static const char *const arg_regs[MAX_PARAMS] = {
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"
+};
 
 static void ob_putc(OutBuf *ob, char c) {
     if (ob->len >= ob->cap) {
@@ -142,6 +147,36 @@ static int emit_expr(OutBuf *ob, const Node *nd) {
         return 0;
     }
 
+    if (nd->kind == ND_CALL) {
+        if (nd->val < 0 || nd->val > MAX_PARAMS) {
+            fprintf(stderr, "%s:%d:%d: error: internal invalid argument count %d\n",
+                    src_name, nd->line, nd->col, nd->val);
+            return 1;
+        }
+        int cnt = 0;
+        for (const Node *arg = nd->lhs; arg != NULL; arg = arg->next) {
+            if (emit_expr(ob, arg)) return 1;
+            ob_puts(ob, "    addi sp, sp, -8\n");
+            ob_puts(ob, "    sd a0, 0(sp)\n");
+            cnt++;
+        }
+        if (cnt != nd->val) {
+            fprintf(stderr, "%s:%d:%d: error: internal argument list count mismatch\n",
+                    src_name, nd->line, nd->col);
+            return 1;
+        }
+        for (int i = nd->val - 1; i >= 0; i--) {
+            ob_puts(ob, "    ld ");
+            ob_puts(ob, arg_regs[i]);
+            ob_puts(ob, ", 0(sp)\n");
+            ob_puts(ob, "    addi sp, sp, 8\n");
+        }
+        ob_puts(ob, "    jal ra, ");
+        ob_put_slice(ob, nd->name, nd->name_len);
+        ob_putc(ob, '\n');
+        return 0;
+    }
+
     if (nd->kind == ND_NEG) {
         if (emit_expr(ob, nd->lhs)) return 1;
         ob_puts(ob, "    sub a0, zero, a0\n");
@@ -202,10 +237,88 @@ static int emit_expr(OutBuf *ob, const Node *nd) {
     }
 }
 
+/* 写入唯一控制流标签（prefix + 十进制编号，无 snprintf） */
+static void ob_put_label(OutBuf *ob, const char *prefix, int id) {
+    ob_puts(ob, prefix);
+    ob_put_i32(ob, id);
+}
+
 static int emit_stmt(OutBuf *ob, const Node *st, const Node *fn) {
     if (!st) return 0;
 
     if (st->kind == ND_EMPTY) {
+        return 0;
+    }
+
+    if (st->kind == ND_BLOCK) {
+        for (const Node *s = st->lhs; s != NULL; s = s->next) {
+            if (emit_stmt(ob, s, fn)) return 1;
+        }
+        return 0;
+    }
+
+    if (st->kind == ND_IF) {
+        int id = ++label_seq;
+        if (emit_expr(ob, st->cond)) return 1;
+        if (!st->els) {
+            ob_puts(ob, "    beq a0, zero, ");
+            ob_put_label(ob, "_Lend_", id);
+            ob_putc(ob, '\n');
+            if (emit_stmt(ob, st->then, fn)) return 1;
+            ob_put_label(ob, "_Lend_", id);
+            ob_puts(ob, ":\n");
+        } else {
+            ob_puts(ob, "    beq a0, zero, ");
+            ob_put_label(ob, "_Lelse_", id);
+            ob_putc(ob, '\n');
+            if (emit_stmt(ob, st->then, fn)) return 1;
+            ob_puts(ob, "    jal zero, ");
+            ob_put_label(ob, "_Lend_", id);
+            ob_putc(ob, '\n');
+            ob_put_label(ob, "_Lelse_", id);
+            ob_puts(ob, ":\n");
+            if (emit_stmt(ob, st->els, fn)) return 1;
+            ob_put_label(ob, "_Lend_", id);
+            ob_puts(ob, ":\n");
+        }
+        return 0;
+    }
+
+    if (st->kind == ND_WHILE) {
+        int id = ++label_seq;
+        ob_put_label(ob, "_Lbegin_", id);
+        ob_puts(ob, ":\n");
+        if (emit_expr(ob, st->cond)) return 1;
+        ob_puts(ob, "    beq a0, zero, ");
+        ob_put_label(ob, "_Lend_", id);
+        ob_putc(ob, '\n');
+        if (emit_stmt(ob, st->then, fn)) return 1;
+        ob_puts(ob, "    jal zero, ");
+        ob_put_label(ob, "_Lbegin_", id);
+        ob_putc(ob, '\n');
+        ob_put_label(ob, "_Lend_", id);
+        ob_puts(ob, ":\n");
+        return 0;
+    }
+
+    if (st->kind == ND_FOR) {
+        int id = ++label_seq;
+        if (st->init && emit_expr(ob, st->init)) return 1;
+        ob_put_label(ob, "_Lbegin_", id);
+        ob_puts(ob, ":\n");
+        if (st->cond) {
+            if (emit_expr(ob, st->cond)) return 1;
+            ob_puts(ob, "    beq a0, zero, ");
+            ob_put_label(ob, "_Lend_", id);
+            ob_putc(ob, '\n');
+        }
+        if (emit_stmt(ob, st->then, fn)) return 1;
+        if (st->inc && emit_expr(ob, st->inc)) return 1;
+        ob_puts(ob, "    jal zero, ");
+        ob_put_label(ob, "_Lbegin_", id);
+        ob_putc(ob, '\n');
+        ob_put_label(ob, "_Lend_", id);
+        ob_puts(ob, ":\n");
         return 0;
     }
 
@@ -226,20 +339,20 @@ static int emit_stmt(OutBuf *ob, const Node *st, const Node *fn) {
     return 1;
 }
 
-int codegen_program(const Node *root, OutBuf *ob) {
-    if (!root || root->kind != ND_FUNC || root->offset < 16 ||
-        root->offset > 2047 || (root->offset % 16) != 0) {
-        fprintf(stderr, "%s: error: internal invalid AST in codegen\n", src_name);
+static int emit_func(OutBuf *ob, const Node *fn) {
+    if (!fn || fn->kind != ND_FUNC || fn->offset < 16 ||
+        fn->offset > 2047 || (fn->offset % 16) != 0 ||
+        fn->val < 0 || fn->val > MAX_PARAMS) {
+        fprintf(stderr, "%s: error: internal invalid function AST in codegen\n", src_name);
         return 1;
     }
 
-    int frame = root->offset;
+    int frame = fn->offset;
 
-    ob_puts(ob, ".text\n");
     ob_puts(ob, ".globl ");
-    ob_put_slice(ob, root->name, root->name_len);
+    ob_put_slice(ob, fn->name, fn->name_len);
     ob_putc(ob, '\n');
-    ob_put_slice(ob, root->name, root->name_len);
+    ob_put_slice(ob, fn->name, fn->name_len);
     ob_puts(ob, ":\n");
 
     /* 函数序言：开辟 16 字节对齐栈帧，保存 ra 与旧 s0，钉死新帧指针 s0 */
@@ -256,8 +369,17 @@ int codegen_program(const Node *root, OutBuf *ob) {
     ob_put_i32(ob, frame);
     ob_putc(ob, '\n');
 
-    for (const Node *st = root->lhs; st != NULL; st = st->next) {
-        if (emit_stmt(ob, st, root)) return 1;
+    /* 被调方形参落栈：a0..a(nparam-1) 依次存入 -24(s0), -32(s0), ... */
+    for (int i = 0; i < fn->val; i++) {
+        ob_puts(ob, "    sd ");
+        ob_puts(ob, arg_regs[i]);
+        ob_puts(ob, ", -");
+        ob_put_i32(ob, 16 + (i + 1) * 8);
+        ob_puts(ob, "(s0)\n");
+    }
+
+    for (const Node *st = fn->lhs; st != NULL; st = st->next) {
+        if (emit_stmt(ob, st, fn)) return 1;
     }
 
     /* 落底默认返回 0，防用户漏写 return 时返回值未定义 */
@@ -265,7 +387,7 @@ int codegen_program(const Node *root, OutBuf *ob) {
 
     /* 统一尾声标签：所有 return 经此恢复 ra/s0 与 sp 后返回 */
     ob_puts(ob, "_Lret_");
-    ob_put_slice(ob, root->name, root->name_len);
+    ob_put_slice(ob, fn->name, fn->name_len);
     ob_puts(ob, ":\n");
     ob_puts(ob, "    ld ra, ");
     ob_put_i32(ob, frame - 8);
@@ -277,6 +399,22 @@ int codegen_program(const Node *root, OutBuf *ob) {
     ob_put_i32(ob, frame);
     ob_putc(ob, '\n');
     ob_puts(ob, "    jalr zero, 0(ra)\n");
+
+    return 0;
+}
+
+int codegen_program(const Node *root, OutBuf *ob) {
+    if (!root) {
+        fprintf(stderr, "%s: error: internal null program AST in codegen\n", src_name);
+        return 1;
+    }
+
+    label_seq = 0;
+    ob_puts(ob, ".text\n");
+
+    for (const Node *fn = root; fn != NULL; fn = fn->next) {
+        if (emit_func(ob, fn)) return 1;
+    }
 
     return ob->overflow ? 1 : 0;
 }

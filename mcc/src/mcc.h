@@ -1,4 +1,4 @@
-/* mcc 公共接口与数据结构 —— 层 3（局部变量、栈帧与多语句） */
+/* mcc 公共接口与数据结构 —— 层 5（多函数定义、传参 a0–a7、调用与递归） */
 #ifndef MCC_H
 #define MCC_H
 
@@ -33,12 +33,19 @@ static inline int isalnum(int c) {
 #define MAX_OUT        65536
 #define MAX_EXPR_DEPTH 128
 #define MAX_LOCALS     128
+#define MAX_STMT_DEPTH 128
+#define MAX_PARAMS     8
+#define MAX_FUNCS      128
 
 /* 词法 token 类型 */
 typedef enum {
     T_EOF = 0,
     T_KW_INT,
     T_KW_RETURN,
+    T_KW_IF,
+    T_KW_ELSE,
+    T_KW_WHILE,
+    T_KW_FOR,
     T_IDENT,
     T_NUMBER,
     T_LPAREN,
@@ -46,6 +53,7 @@ typedef enum {
     T_LBRACE,
     T_RBRACE,
     T_SEMI,
+    T_COMMA,
     T_PLUS,
     T_MINUS,
     T_STAR,
@@ -68,14 +76,19 @@ typedef struct {
     int col;
 } Token;
 
-/* AST 节点类型（L1-L3：函数、语句、常量、变量、赋值、算术与比较） */
+/* AST 节点类型（L1-L4：函数、语句、控制流、常量、变量、赋值、算术与比较） */
 typedef enum {
     ND_FUNC = 1,
     ND_RETURN,
     ND_EXPR_STMT,
     ND_EMPTY,
+    ND_BLOCK,
+    ND_IF,
+    ND_WHILE,
+    ND_FOR,
     ND_NUM,
     ND_VAR,
+    ND_CALL,
     ND_ASSIGN,
     ND_NEG,
     ND_ADD,
@@ -96,13 +109,18 @@ struct Node {
     NodeKind kind;
     int line;
     int col;
-    const char *name;  /* ND_FUNC: 函数名切片；ND_VAR: 变量名切片 */
+    const char *name;  /* ND_FUNC: 函数名；ND_VAR: 变量名；ND_CALL: 被调函数名 */
     int name_len;
-    int val;           /* ND_NUM: 32 位有符号整数值 */
+    int val;           /* ND_NUM: 整数值；ND_FUNC: 形参个数；ND_CALL: 实参个数 */
     int offset;        /* ND_VAR: 相对 s0 偏移正值；ND_FUNC: 对齐后的 frame_size */
-    Node *lhs;         /* ND_FUNC: 语句链表头；ND_RETURN/ND_EXPR_STMT/二元左子 */
+    Node *lhs;         /* ND_FUNC/ND_BLOCK: 语句链表头；ND_CALL: 实参链表头；其余左子 */
     Node *rhs;         /* 二元/赋值右子 */
-    Node *next;        /* 语句链表指针 */
+    Node *next;        /* 函数链表 / 语句链表 / 实参链表指针 */
+    Node *cond;        /* ND_IF / ND_WHILE / ND_FOR 条件 */
+    Node *then;        /* ND_IF then 分支；ND_WHILE / ND_FOR 循环体 */
+    Node *els;         /* ND_IF 可选 else 分支 */
+    Node *init;        /* ND_FOR 可选初始化表达式 */
+    Node *inc;         /* ND_FOR 可选步进表达式 */
 };
 
 /* 纯内存汇编输出缓冲（不依赖 stdio / snprintf，宿主与 xv6 行为逐字节一致） */

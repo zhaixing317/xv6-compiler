@@ -1,4 +1,4 @@
-/* 层 3：递归下降语法分析 —— 支持栈帧、局部变量、赋值与多语句 */
+/* 层 5：递归下降语法分析 —— 支持多函数定义、形参、函数调用与递归 */
 #include "mcc.h"
 
 Node nodes[MAX_NODES];
@@ -6,6 +6,7 @@ int nnode = 0;
 
 static int cur = 0;
 static int expr_depth = 0;
+static int stmt_depth = 0;
 
 typedef struct {
     const char *name;
@@ -16,7 +17,16 @@ typedef struct {
 static LocalVar locals[MAX_LOCALS];
 static int nlocal = 0;
 
+typedef struct {
+    const char *name;
+    int name_len;
+} FuncEntry;
+
+static FuncEntry funcs[MAX_FUNCS];
+static int nfunc = 0;
+
 static Node *parse_expr(void);
+static Node *parse_stmt(void);
 
 static const Token *peek(void) {
     return &toks[cur];
@@ -39,6 +49,11 @@ static Node *alloc_node(NodeKind kind, const Token *t) {
     nd->lhs = NULL;
     nd->rhs = NULL;
     nd->next = NULL;
+    nd->cond = NULL;
+    nd->then = NULL;
+    nd->els = NULL;
+    nd->init = NULL;
+    nd->inc = NULL;
     return nd;
 }
 
@@ -76,6 +91,32 @@ static const LocalVar *add_local(const Token *id) {
     lv->offset = 16 + (nlocal + 1) * 8;
     nlocal++;
     return lv;
+}
+
+static int find_func(const char *name, int len) {
+    for (int i = 0; i < nfunc; i++) {
+        if (name_eq(funcs[i].name, funcs[i].name_len, name, len)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int add_func(const Token *fn_tok) {
+    if (find_func(fn_tok->start, fn_tok->len)) {
+        fprintf(stderr, "%s:%d:%d: error: redefinition of function '%s'\n",
+                src_name, fn_tok->line, fn_tok->col, slice_cstr(fn_tok->start, fn_tok->len));
+        return 0;
+    }
+    if (nfunc >= MAX_FUNCS) {
+        fprintf(stderr, "%s:%d:%d: error: too many functions (limit %d)\n",
+                src_name, fn_tok->line, fn_tok->col, MAX_FUNCS);
+        return 0;
+    }
+    funcs[nfunc].name = fn_tok->start;
+    funcs[nfunc].name_len = fn_tok->len;
+    nfunc++;
+    return 1;
 }
 
 static const Token *expect(TokType ty, const char *what) {
@@ -137,6 +178,45 @@ static Node *parse_primary(void) {
 
     if (t->type == T_IDENT) {
         cur++;
+        if (peek()->type == T_LPAREN) {
+            cur++;
+            Node *arg_head = NULL;
+            Node *arg_tail = NULL;
+            int argc = 0;
+            if (peek()->type != T_RPAREN) {
+                for (;;) {
+                    Node *arg = parse_expr();
+                    if (!arg) return NULL;
+                    if (argc >= MAX_PARAMS) {
+                        fprintf(stderr, "%s:%d:%d: error: too many call arguments (limit %d)\n",
+                                src_name, arg->line, arg->col, MAX_PARAMS);
+                        return NULL;
+                    }
+                    arg->next = NULL;
+                    if (!arg_head) {
+                        arg_head = arg;
+                        arg_tail = arg;
+                    } else {
+                        arg_tail->next = arg;
+                        arg_tail = arg;
+                    }
+                    argc++;
+                    if (peek()->type == T_COMMA) {
+                        cur++;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if (!expect(T_RPAREN, "')'")) return NULL;
+            Node *nd = alloc_node(ND_CALL, t);
+            if (!nd) return NULL;
+            nd->name = t->start;
+            nd->name_len = t->len;
+            nd->val = argc;
+            nd->lhs = arg_head;
+            return nd;
+        }
         const LocalVar *lv = find_local(t->start, t->len);
         if (!lv) {
             fprintf(stderr, "%s:%d:%d: error: undeclared variable '%s'\n",
@@ -314,13 +394,108 @@ static Node *parse_expr(void) {
     return nd;
 }
 
-/* stmt := ";" | "int" IDENT ["=" expr] ";" | "return" expr ";" | expr ";" */
-static Node *parse_stmt(void) {
+/* stmt := ";" | "{" stmt* "}" | "int" IDENT ["=" expr] ";" | "return" expr ";"
+         | "if" "(" expr ")" stmt [ "else" stmt ]
+         | "while" "(" expr ")" stmt
+         | "for" "(" [expr] ";" [expr] ";" [expr] ")" stmt
+         | expr ";" */
+static Node *parse_stmt_inner(void) {
     const Token *t = peek();
 
     if (t->type == T_SEMI) {
         cur++;
         return alloc_node(ND_EMPTY, t);
+    }
+
+    if (t->type == T_LBRACE) {
+        cur++;
+        Node *head = NULL;
+        Node *tail = NULL;
+        while (peek()->type != T_RBRACE && peek()->type != T_EOF) {
+            Node *s = parse_stmt();
+            if (!s) return NULL;
+            if (!head) {
+                head = s;
+                tail = s;
+            } else {
+                tail->next = s;
+                tail = s;
+            }
+        }
+        if (!expect(T_RBRACE, "'}'")) return NULL;
+        Node *blk = alloc_node(ND_BLOCK, t);
+        if (!blk) return NULL;
+        blk->lhs = head;
+        return blk;
+    }
+
+    if (t->type == T_KW_IF) {
+        cur++;
+        if (!expect(T_LPAREN, "'('")) return NULL;
+        Node *cond = parse_expr();
+        if (!cond) return NULL;
+        if (!expect(T_RPAREN, "')'")) return NULL;
+        Node *then_st = parse_stmt();
+        if (!then_st) return NULL;
+        Node *els_st = NULL;
+        if (peek()->type == T_KW_ELSE) {
+            cur++;
+            els_st = parse_stmt();
+            if (!els_st) return NULL;
+        }
+        Node *nd = alloc_node(ND_IF, t);
+        if (!nd) return NULL;
+        nd->cond = cond;
+        nd->then = then_st;
+        nd->els = els_st;
+        return nd;
+    }
+
+    if (t->type == T_KW_WHILE) {
+        cur++;
+        if (!expect(T_LPAREN, "'('")) return NULL;
+        Node *cond = parse_expr();
+        if (!cond) return NULL;
+        if (!expect(T_RPAREN, "')'")) return NULL;
+        Node *body = parse_stmt();
+        if (!body) return NULL;
+        Node *nd = alloc_node(ND_WHILE, t);
+        if (!nd) return NULL;
+        nd->cond = cond;
+        nd->then = body;
+        return nd;
+    }
+
+    if (t->type == T_KW_FOR) {
+        cur++;
+        if (!expect(T_LPAREN, "'('")) return NULL;
+        Node *init = NULL;
+        Node *cond = NULL;
+        Node *inc = NULL;
+        if (peek()->type != T_SEMI) {
+            init = parse_expr();
+            if (!init) return NULL;
+        }
+        if (!expect(T_SEMI, "';'")) return NULL;
+        if (peek()->type != T_SEMI) {
+            cond = parse_expr();
+            if (!cond) return NULL;
+        }
+        if (!expect(T_SEMI, "';'")) return NULL;
+        if (peek()->type != T_RPAREN) {
+            inc = parse_expr();
+            if (!inc) return NULL;
+        }
+        if (!expect(T_RPAREN, "')'")) return NULL;
+        Node *body = parse_stmt();
+        if (!body) return NULL;
+        Node *nd = alloc_node(ND_FOR, t);
+        if (!nd) return NULL;
+        nd->init = init;
+        nd->cond = cond;
+        nd->inc = inc;
+        nd->then = body;
+        return nd;
     }
 
     if (t->type == T_KW_INT) {
@@ -385,15 +560,49 @@ static Node *parse_stmt(void) {
     return st;
 }
 
-Node *parse_program(void) {
-    cur = 0;
-    expr_depth = 0;
+/* 统一包装语句嵌套深度上限，确保任何错误早退都不会漏减 stmt_depth */
+static Node *parse_stmt(void) {
+    const Token *t = peek();
+    if (stmt_depth >= MAX_STMT_DEPTH) {
+        fprintf(stderr, "%s:%d:%d: error: statement nesting too deep (limit %d)\n",
+                src_name, t->line, t->col, MAX_STMT_DEPTH);
+        return NULL;
+    }
+    stmt_depth++;
+    Node *nd = parse_stmt_inner();
+    stmt_depth--;
+    return nd;
+}
+
+static Node *parse_func(void) {
     nlocal = 0;
 
     if (!expect(T_KW_INT, "'int'")) return NULL;
     const Token *fn_tok = expect(T_IDENT, "function name");
     if (!fn_tok) return NULL;
+    if (!add_func(fn_tok)) return NULL;
     if (!expect(T_LPAREN, "'('")) return NULL;
+
+    int nparam = 0;
+    if (peek()->type != T_RPAREN) {
+        for (;;) {
+            if (!expect(T_KW_INT, "'int'")) return NULL;
+            const Token *pid = expect(T_IDENT, "parameter name");
+            if (!pid) return NULL;
+            if (nparam >= MAX_PARAMS) {
+                fprintf(stderr, "%s:%d:%d: error: too many parameters (limit %d)\n",
+                        src_name, pid->line, pid->col, MAX_PARAMS);
+                return NULL;
+            }
+            if (!add_local(pid)) return NULL;
+            nparam++;
+            if (peek()->type == T_COMMA) {
+                cur++;
+                continue;
+            }
+            break;
+        }
+    }
     if (!expect(T_RPAREN, "')'")) return NULL;
     if (!expect(T_LBRACE, "'{'")) return NULL;
 
@@ -413,13 +622,6 @@ Node *parse_program(void) {
 
     if (!expect(T_RBRACE, "'}'")) return NULL;
 
-    if (peek()->type != T_EOF) {
-        const Token *extra = peek();
-        fprintf(stderr, "%s:%d:%d: error: unexpected trailing token '%s'\n",
-                src_name, extra->line, extra->col, slice_cstr(extra->start, extra->len));
-        return NULL;
-    }
-
     int frame_size = ((16 + nlocal * 8) + 15) & ~15;
     if (frame_size > 2047) {
         fprintf(stderr, "%s:%d:%d: error: stack frame size %d exceeds RV64 addi limit (2047)\n",
@@ -431,7 +633,36 @@ Node *parse_program(void) {
     if (!fn_nd) return NULL;
     fn_nd->name = fn_tok->start;
     fn_nd->name_len = fn_tok->len;
+    fn_nd->val = nparam;
     fn_nd->offset = frame_size;
     fn_nd->lhs = head;
     return fn_nd;
+}
+
+Node *parse_program(void) {
+    cur = 0;
+    expr_depth = 0;
+    stmt_depth = 0;
+    nlocal = 0;
+    nfunc = 0;
+
+    if (peek()->type == T_EOF) {
+        expect(T_KW_INT, "'int'");
+        return NULL;
+    }
+
+    Node *fn_head = NULL;
+    Node *fn_tail = NULL;
+    while (peek()->type != T_EOF) {
+        Node *fn = parse_func();
+        if (!fn) return NULL;
+        if (!fn_head) {
+            fn_head = fn;
+            fn_tail = fn;
+        } else {
+            fn_tail->next = fn;
+            fn_tail = fn;
+        }
+    }
+    return fn_head;
 }
